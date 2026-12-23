@@ -1,0 +1,336 @@
+/**
+ * Aradel Operations Assets — Tab Switching & Image Carousel
+ *
+ * Vanilla JS only. No jQuery. No heavy frameworks.
+ * Progressive enhancement: first asset and first image
+ * are visible without JS via HTML defaults.
+ *
+ * Tab switching: ARIA tablist pattern with keyboard support.
+ * Carousel: prev/next/dot controls with touch swipe support.
+ */
+
+( function () {
+    'use strict';
+
+    var prefersReduced = window.matchMedia( '(prefers-reduced-motion: reduce)' ).matches;
+    var tabStates = [];
+    var resizeScheduled = false;
+    var responsiveRailHelper = window.AradelResponsiveRail;
+
+    /* ── Initialise on DOM ready ────────────────────────────── */
+
+    if ( document.readyState === 'loading' ) {
+        document.addEventListener( 'DOMContentLoaded', init );
+    } else {
+        init();
+    }
+
+    function init() {
+        initTabs();
+        initCarousels();
+    }
+
+    /* ==========================================================
+       TAB SWITCHING
+       ========================================================== */
+
+    function initTabs() {
+        var sections = document.querySelectorAll( '.ar-ops-section' );
+
+        sections.forEach( function ( section ) {
+            var tabList = section.querySelector( '.ar-ops-tabs' );
+            if ( ! tabList ) {
+                return; // Single-asset page — no tabs
+            }
+
+            var tabs   = Array.from( tabList.querySelectorAll( '.ar-ops-tab' ) );
+            var panels = Array.from( section.querySelectorAll( '.ar-ops-panel' ) );
+
+            if ( ! tabs.length || ! panels.length ) {
+                return;
+            }
+
+            tabStates.push( {
+                tabList: tabList,
+                tabs: tabs,
+            } );
+
+            /* Click handler — also updates URL hash for bookmarkability */
+            tabs.forEach( function ( tab ) {
+                tab.addEventListener( 'click', function () {
+                    activateTab( tab, tabs, panels );
+                    var slug = tab.getAttribute( 'data-slug' );
+                    if ( slug && history.replaceState ) {
+                        history.replaceState( null, '', '#' + slug );
+                    }
+                } );
+            } );
+
+            /* Hash-based deep linking — activate tab matching URL hash on load */
+            ( function () {
+                var hash = window.location.hash ? window.location.hash.slice( 1 ) : '';
+                if ( ! hash ) {
+                    return;
+                }
+                var matchedTab = tabs.find( function ( t ) {
+                    return t.getAttribute( 'data-slug' ) === hash;
+                } );
+                if ( matchedTab ) {
+                    activateTab( matchedTab, tabs, panels );
+                    scrollTabIntoView( matchedTab, tabList );
+                    /* Smooth scroll to section so the activated tab is visible */
+                    setTimeout( function () {
+                        matchedTab.closest( '.ar-ops-section' ).scrollIntoView( {
+                            behavior: 'smooth',
+                            block: 'start'
+                        } );
+                    }, 100 );
+                }
+            } )();
+
+            /* Keyboard handler — left/right arrows within tablist */
+            tabList.addEventListener( 'keydown', function ( e ) {
+                var currentIndex = tabs.indexOf( document.activeElement );
+                if ( currentIndex === -1 ) {
+                    return;
+                }
+
+                var targetIndex = -1;
+
+                if ( e.key === 'ArrowRight' || e.key === 'ArrowDown' ) {
+                    targetIndex = ( currentIndex + 1 ) % tabs.length;
+                } else if ( e.key === 'ArrowLeft' || e.key === 'ArrowUp' ) {
+                    targetIndex = ( currentIndex - 1 + tabs.length ) % tabs.length;
+                } else if ( e.key === 'Home' ) {
+                    targetIndex = 0;
+                } else if ( e.key === 'End' ) {
+                    targetIndex = tabs.length - 1;
+                }
+
+                if ( targetIndex !== -1 ) {
+                    e.preventDefault();
+                    activateTab( tabs[ targetIndex ], tabs, panels );
+                    tabs[ targetIndex ].focus();
+                    scrollTabIntoView( tabs[ targetIndex ], tabList );
+                }
+            } );
+        } );
+
+        updateAllTabLists();
+        window.addEventListener( 'resize', scheduleTabListUpdate );
+        window.addEventListener( 'load', scheduleTabListUpdate );
+    }
+
+    /**
+     * Activate a tab and show its corresponding panel.
+     * Applies fade-in by toggling the CSS animation class.
+     *
+     * @param {HTMLElement}   targetTab  The tab button to activate.
+     * @param {HTMLElement[]} allTabs    All tab buttons in this section.
+     * @param {HTMLElement[]} allPanels  All panels in this section.
+     */
+    function activateTab( targetTab, allTabs, allPanels ) {
+        var targetSlug   = targetTab.getAttribute( 'data-slug' );
+        var targetPanelId = 'ar-ops-panel-' + targetSlug;
+
+        /* Deactivate all tabs */
+        allTabs.forEach( function ( tab ) {
+            tab.classList.remove( 'ar-ops-tab--active' );
+            tab.setAttribute( 'aria-selected', 'false' );
+            tab.setAttribute( 'tabindex', '-1' );
+        } );
+
+        /* Activate clicked tab */
+        targetTab.classList.add( 'ar-ops-tab--active' );
+        targetTab.setAttribute( 'aria-selected', 'true' );
+        targetTab.setAttribute( 'tabindex', '0' );
+
+        /* Hide all panels */
+        allPanels.forEach( function ( panel ) {
+            panel.setAttribute( 'hidden', '' );
+            panel.classList.remove( 'ar-ops-panel--active' );
+        } );
+
+        /* Show target panel with fade animation */
+        var targetPanel = document.getElementById( targetPanelId );
+        if ( targetPanel ) {
+            targetPanel.removeAttribute( 'hidden' );
+
+            /* Force reflow so animation restarts cleanly */
+            void targetPanel.offsetWidth;
+            targetPanel.classList.add( 'ar-ops-panel--active' );
+        }
+
+        scrollTabIntoView( targetTab, targetTab.closest( '.ar-ops-tabs' ) );
+    }
+
+    function updateTabListMode( state ) {
+        var tabList;
+
+        if ( ! state || ! state.tabList || ! state.tabs || ! state.tabs.length ) {
+            return;
+        }
+
+        if ( ! responsiveRailHelper && window.AradelResponsiveRail ) {
+            responsiveRailHelper = window.AradelResponsiveRail;
+        }
+
+        tabList = state.tabList;
+        if ( ! tabList.clientWidth || ! responsiveRailHelper ) {
+            tabList.classList.remove( 'is-scrollable' );
+            return;
+        }
+
+        responsiveRailHelper.updateMode( {
+            host: tabList,
+            track: tabList,
+            scrollClass: 'is-scrollable',
+            measurementClass: 'is-measuring',
+        } );
+    }
+
+    function updateAllTabLists() {
+        tabStates.forEach( updateTabListMode );
+    }
+
+    function scheduleTabListUpdate() {
+        if ( resizeScheduled ) return;
+
+        resizeScheduled = true;
+        window.requestAnimationFrame( function () {
+            resizeScheduled = false;
+            updateAllTabLists();
+        } );
+    }
+
+    function scrollTabIntoView( tab, tabList ) {
+        var target;
+        var tabWidth;
+        var listWidth;
+
+        if ( ! tab || ! tabList || ! tabList.classList.contains( 'is-scrollable' ) ) {
+            return;
+        }
+
+        tabWidth = tab.offsetWidth;
+        listWidth = tabList.offsetWidth;
+        target = tab.offsetLeft - ( listWidth / 2 ) + ( tabWidth / 2 );
+
+        tabList.scrollTo( {
+            left: target,
+            behavior: prefersReduced ? 'auto' : 'smooth',
+        } );
+    }
+
+    /* ==========================================================
+       IMAGE CAROUSEL
+       ========================================================== */
+
+    function initCarousels() {
+        var carousels = document.querySelectorAll( '.ar-ops-media--carousel' );
+
+        carousels.forEach( function ( carousel ) {
+            var slides  = Array.from( carousel.querySelectorAll( '.ar-ops-slide' ) );
+            var dots    = Array.from( carousel.querySelectorAll( '.ar-ops-dot' ) );
+            var btnPrev = carousel.querySelector( '.ar-ops-carousel-btn--prev' );
+            var btnNext = carousel.querySelector( '.ar-ops-carousel-btn--next' );
+
+            if ( slides.length < 2 ) {
+                return;
+            }
+
+            var total       = slides.length;
+            var currentIdx  = parseInt( carousel.getAttribute( 'data-index' ), 10 ) || 0;
+
+            /* Prev / Next buttons */
+            if ( btnPrev ) {
+                btnPrev.addEventListener( 'click', function () {
+                    goTo( ( currentIdx - 1 + total ) % total );
+                } );
+            }
+
+            if ( btnNext ) {
+                btnNext.addEventListener( 'click', function () {
+                    goTo( ( currentIdx + 1 ) % total );
+                } );
+            }
+
+            /* Dot buttons */
+            dots.forEach( function ( dot ) {
+                dot.addEventListener( 'click', function () {
+                    var target = parseInt( dot.getAttribute( 'data-slide' ), 10 );
+                    if ( ! isNaN( target ) ) {
+                        goTo( target );
+                    }
+                } );
+            } );
+
+            /* Touch / swipe support */
+            var touchStartX = 0;
+            var touchEndX   = 0;
+            var SWIPE_THRESHOLD = 50;
+
+            carousel.addEventListener( 'touchstart', function ( e ) {
+                touchStartX = e.changedTouches[ 0 ].screenX;
+            }, { passive: true } );
+
+            carousel.addEventListener( 'touchend', function ( e ) {
+                touchEndX = e.changedTouches[ 0 ].screenX;
+                var delta = touchStartX - touchEndX;
+
+                if ( Math.abs( delta ) >= SWIPE_THRESHOLD ) {
+                    if ( delta > 0 ) {
+                        goTo( ( currentIdx + 1 ) % total ); // swipe left → next
+                    } else {
+                        goTo( ( currentIdx - 1 + total ) % total ); // swipe right → prev
+                    }
+                }
+            }, { passive: true } );
+
+            /* Keyboard support when carousel has focus */
+            carousel.setAttribute( 'tabindex', '0' );
+            carousel.addEventListener( 'keydown', function ( e ) {
+                if ( e.key === 'ArrowRight' ) {
+                    e.preventDefault();
+                    goTo( ( currentIdx + 1 ) % total );
+                } else if ( e.key === 'ArrowLeft' ) {
+                    e.preventDefault();
+                    goTo( ( currentIdx - 1 + total ) % total );
+                }
+            } );
+
+            /**
+             * Transition to slide at given index.
+             * @param {number} newIdx
+             */
+            function goTo( newIdx ) {
+                if ( newIdx === currentIdx ) {
+                    return;
+                }
+
+                /* Deactivate current */
+                slides[ currentIdx ].classList.remove( 'ar-ops-slide--active' );
+                slides[ currentIdx ].setAttribute( 'aria-hidden', 'true' );
+
+                if ( dots[ currentIdx ] ) {
+                    dots[ currentIdx ].classList.remove( 'ar-ops-dot--active' );
+                    dots[ currentIdx ].setAttribute( 'aria-selected', 'false' );
+                }
+
+                /* Activate new */
+                currentIdx = newIdx;
+                carousel.setAttribute( 'data-index', currentIdx );
+
+                slides[ currentIdx ].classList.add( 'ar-ops-slide--active' );
+                slides[ currentIdx ].setAttribute( 'aria-hidden', 'false' );
+
+                if ( dots[ currentIdx ] ) {
+                    dots[ currentIdx ].classList.add( 'ar-ops-dot--active' );
+                    dots[ currentIdx ].setAttribute( 'aria-selected', 'true' );
+                }
+            }
+
+        } );
+    }
+
+} )();

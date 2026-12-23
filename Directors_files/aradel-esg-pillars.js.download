@@ -1,0 +1,196 @@
+/**
+ * Aradel ESG Pillars — aradel-esg-pillars.js
+ * Modal open / close / focus / keyboard handling.
+ * Vanilla JS — no jQuery, no external dependencies.
+ */
+
+( function () {
+    'use strict';
+
+    // ── State ──────────────────────────────────────────────────────────────
+    var overlay        = null;
+    var panel          = null;
+    var closeBtn       = null;
+    var titleEl        = null;
+    var bodyEl         = null;
+    var lastTrigger    = null;
+    var focusableCache = null;
+
+    // ── Selectors ──────────────────────────────────────────────────────────
+    var FOCUSABLE = [
+        'a[href]',
+        'button:not([disabled])',
+        'input:not([disabled])',
+        'select:not([disabled])',
+        'textarea:not([disabled])',
+        '[tabindex]:not([tabindex="-1"])',
+    ].join( ', ' );
+
+    // ── Init ───────────────────────────────────────────────────────────────
+    function init() {
+        overlay  = document.querySelector( '.ar-esg-pillars__modal-overlay' );
+        if ( ! overlay ) return;
+
+        panel    = overlay.querySelector( '.ar-esg-pillars__modal-panel' );
+        closeBtn = overlay.querySelector( '.ar-esg-pillars__modal-close' );
+        titleEl  = overlay.querySelector( '.ar-esg-pillars__modal-title' );
+        bodyEl   = overlay.querySelector( '.ar-esg-pillars__modal-body' );
+
+        // Bind trigger wrappers (span[role="button"] containing ar_action).
+        // Clicks may land on the inner <a> or any child — walk up to the span.
+        document.querySelectorAll( '.ar-esg-pillars__trigger' ).forEach( function ( btn ) {
+            btn.addEventListener( 'click', function ( e ) {
+                e.preventDefault(); // stop inner <a href="#"> from jumping
+                openModal( btn );
+            } );
+            // Support Enter / Space for role="button" spans
+            btn.addEventListener( 'keydown', function ( e ) {
+                if ( e.key === 'Enter' || e.key === ' ' ) {
+                    e.preventDefault();
+                    openModal( btn );
+                }
+            } );
+        } );
+
+        // Close via close button
+        if ( closeBtn ) {
+            closeBtn.addEventListener( 'click', closeModal );
+        }
+
+        // Close via backdrop click
+        overlay.addEventListener( 'click', function ( e ) {
+            if ( e.target === overlay || e.target.classList.contains( 'ar-esg-pillars__modal-backdrop' ) ) {
+                closeModal();
+            }
+        } );
+
+        // Keyboard handling
+        document.addEventListener( 'keydown', onKeydown );
+    }
+
+    // ── Open ───────────────────────────────────────────────────────────────
+    function openModal( triggerBtn ) {
+        var pillarId = triggerBtn.getAttribute( 'data-pillar' );
+        if ( ! pillarId ) return;
+
+        var tpl = document.querySelector( '.ar-esg-pillars__modal-tpl[data-pillar="' + pillarId + '"]' );
+        if ( ! tpl ) return;
+
+        // Populate modal content
+        var tplTitle = tpl.querySelector( '.ar-esg-pillars__modal-tpl-title' );
+        var tplBody  = tpl.querySelector( '.ar-esg-pillars__modal-tpl-body' );
+
+        if ( titleEl ) {
+            titleEl.textContent = tplTitle ? tplTitle.textContent : '';
+        }
+        if ( bodyEl ) {
+            bodyEl.innerHTML = tplBody ? tplBody.innerHTML : '';
+        }
+
+        // Show overlay
+        overlay.removeAttribute( 'hidden' );
+
+        // Force reflow so transition plays from the closed state
+        overlay.getBoundingClientRect();
+
+        overlay.classList.add( 'is-open' );
+
+        // Lock body scroll
+        document.body.classList.add( 'ar-esg-modal-open' );
+
+        // Remember what triggered the open so we can return focus on close
+        lastTrigger = triggerBtn;
+
+        // Reset scroll position inside panel
+        if ( panel ) {
+            panel.scrollTop = 0;
+        }
+
+        // Invalidate focusable cache for new content
+        focusableCache = null;
+
+        // Move focus into the modal (to close button for clean keyboard UX)
+        if ( closeBtn ) {
+            closeBtn.focus();
+        } else {
+            overlay.focus();
+        }
+    }
+
+    // ── Close ──────────────────────────────────────────────────────────────
+    function closeModal() {
+        overlay.classList.remove( 'is-open' );
+
+        // Wait for CSS transition to finish before hiding
+        overlay.addEventListener( 'transitionend', onCloseTransitionEnd, { once: true } );
+
+        // Unlock body scroll
+        document.body.classList.remove( 'ar-esg-modal-open' );
+
+        // Return focus to the triggering element
+        if ( lastTrigger ) {
+            lastTrigger.focus();
+            lastTrigger = null;
+        }
+    }
+
+    function onCloseTransitionEnd( e ) {
+        // Only act on opacity transition (the primary one)
+        if ( e.propertyName !== 'opacity' ) return;
+        overlay.setAttribute( 'hidden', '' );
+    }
+
+    // ── Keyboard handling ──────────────────────────────────────────────────
+    function onKeydown( e ) {
+        if ( ! overlay.classList.contains( 'is-open' ) ) return;
+
+        if ( e.key === 'Escape' ) {
+            e.preventDefault();
+            closeModal();
+            return;
+        }
+
+        if ( e.key === 'Tab' ) {
+            trapFocus( e );
+        }
+    }
+
+    // ── Focus trap ─────────────────────────────────────────────────────────
+    function trapFocus( e ) {
+        if ( ! panel ) return;
+
+        if ( ! focusableCache ) {
+            focusableCache = Array.from( panel.querySelectorAll( FOCUSABLE ) ).filter( function ( el ) {
+                return ! el.closest( '[hidden]' ) && el.offsetParent !== null;
+            } );
+        }
+
+        if ( focusableCache.length === 0 ) {
+            e.preventDefault();
+            return;
+        }
+
+        var first = focusableCache[ 0 ];
+        var last  = focusableCache[ focusableCache.length - 1 ];
+
+        if ( e.shiftKey ) {
+            if ( document.activeElement === first ) {
+                e.preventDefault();
+                last.focus();
+            }
+        } else {
+            if ( document.activeElement === last ) {
+                e.preventDefault();
+                first.focus();
+            }
+        }
+    }
+
+    // ── Boot ───────────────────────────────────────────────────────────────
+    if ( document.readyState === 'loading' ) {
+        document.addEventListener( 'DOMContentLoaded', init );
+    } else {
+        init();
+    }
+
+} )();

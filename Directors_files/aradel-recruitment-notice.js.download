@@ -1,0 +1,179 @@
+/**
+ * Aradel Recruitment Notice — aradel-recruitment-notice.js
+ * Modal open / close / focus trap / keyboard handling.
+ * Supports multiple modal instances on the page (process + fraud).
+ * Vanilla JS — no jQuery, no external dependencies.
+ */
+
+( function () {
+    'use strict';
+
+    // ── State ──────────────────────────────────────────────────────────────
+    var activeOverlay = null;
+    var lastTrigger   = null;
+    var focusCache    = null;
+
+    // ── Focusable selector ─────────────────────────────────────────────────
+    var FOCUSABLE = [
+        'a[href]',
+        'button:not([disabled])',
+        'input:not([disabled])',
+        'select:not([disabled])',
+        'textarea:not([disabled])',
+        '[tabindex]:not([tabindex="-1"])',
+    ].join( ', ' );
+
+    // ── Init ───────────────────────────────────────────────────────────────
+    function init() {
+        // Bind all trigger spans
+        document.querySelectorAll( '.ar-recruit-notice__trigger' ).forEach( function ( trigger ) {
+            trigger.addEventListener( 'click', function ( e ) {
+                e.preventDefault();
+                var modalId = trigger.getAttribute( 'data-modal' );
+                if ( modalId ) openModal( modalId, trigger );
+            } );
+            trigger.addEventListener( 'keydown', function ( e ) {
+                if ( e.key === 'Enter' || e.key === ' ' ) {
+                    e.preventDefault();
+                    var modalId = trigger.getAttribute( 'data-modal' );
+                    if ( modalId ) openModal( modalId, trigger );
+                }
+            } );
+        } );
+
+        // Bind close buttons on all overlays
+        document.querySelectorAll( '.ar-recruit-notice__modal-overlay' ).forEach( function ( overlay ) {
+            var closeBtn = overlay.querySelector( '.ar-recruit-notice__modal-close' );
+            if ( closeBtn ) {
+                closeBtn.addEventListener( 'click', closeModal );
+            }
+
+            // Backdrop click
+            overlay.addEventListener( 'click', function ( e ) {
+                if (
+                    e.target === overlay ||
+                    e.target.classList.contains( 'ar-recruit-notice__modal-backdrop' )
+                ) {
+                    closeModal();
+                }
+            } );
+        } );
+
+        // Global keyboard handler
+        document.addEventListener( 'keydown', onKeydown );
+    }
+
+    // ── Open ───────────────────────────────────────────────────────────────
+    function openModal( modalId, triggerEl ) {
+        var overlay = document.getElementById( modalId );
+        if ( ! overlay ) return;
+
+        // If another modal is open, close it instantly before opening new one
+        if ( activeOverlay && activeOverlay !== overlay ) {
+            activeOverlay.classList.remove( 'is-open' );
+            activeOverlay.setAttribute( 'hidden', '' );
+            document.body.classList.remove( 'ar-recruit-modal-open' );
+        }
+
+        activeOverlay = overlay;
+        lastTrigger   = triggerEl || null;
+        focusCache    = null;
+
+        overlay.removeAttribute( 'hidden' );
+        overlay.getBoundingClientRect(); // force reflow for transition
+        overlay.classList.add( 'is-open' );
+
+        document.body.classList.add( 'ar-recruit-modal-open' );
+
+        // Scroll panel to top
+        var panel = overlay.querySelector( '.ar-recruit-notice__modal-panel' );
+        if ( panel ) panel.scrollTop = 0;
+
+        // Move focus to close button
+        var closeBtn = overlay.querySelector( '.ar-recruit-notice__modal-close' );
+        if ( closeBtn ) {
+            closeBtn.focus();
+        } else {
+            overlay.focus();
+        }
+    }
+
+    // ── Close ──────────────────────────────────────────────────────────────
+    function closeModal() {
+        if ( ! activeOverlay ) return;
+
+        activeOverlay.classList.remove( 'is-open' );
+        activeOverlay.addEventListener( 'transitionend', onCloseTransitionEnd, { once: true } );
+
+        document.body.classList.remove( 'ar-recruit-modal-open' );
+
+        if ( lastTrigger ) {
+            lastTrigger.focus();
+            lastTrigger = null;
+        }
+    }
+
+    function onCloseTransitionEnd( e ) {
+        if ( e.propertyName !== 'opacity' ) return;
+        if ( activeOverlay ) {
+            activeOverlay.setAttribute( 'hidden', '' );
+            activeOverlay = null;
+        }
+        focusCache = null;
+    }
+
+    // ── Keyboard handling ──────────────────────────────────────────────────
+    function onKeydown( e ) {
+        if ( ! activeOverlay || ! activeOverlay.classList.contains( 'is-open' ) ) return;
+
+        if ( e.key === 'Escape' ) {
+            e.preventDefault();
+            closeModal();
+            return;
+        }
+
+        if ( e.key === 'Tab' ) {
+            trapFocus( e );
+        }
+    }
+
+    // ── Focus trap ─────────────────────────────────────────────────────────
+    function trapFocus( e ) {
+        var panel = activeOverlay ? activeOverlay.querySelector( '.ar-recruit-notice__modal-panel' ) : null;
+        if ( ! panel ) return;
+
+        if ( ! focusCache ) {
+            focusCache = Array.from( panel.querySelectorAll( FOCUSABLE ) ).filter( function ( el ) {
+                return ! el.closest( '[hidden]' ) && el.offsetParent !== null;
+            } );
+        }
+
+        if ( focusCache.length === 0 ) {
+            e.preventDefault();
+            return;
+        }
+
+        var first = focusCache[ 0 ];
+        var last  = focusCache[ focusCache.length - 1 ];
+
+        if ( e.shiftKey ) {
+            if ( document.activeElement === first ) {
+                e.preventDefault();
+                last.focus();
+            }
+        } else {
+            if ( document.activeElement === last ) {
+                e.preventDefault();
+                first.focus();
+            }
+        }
+    }
+
+    // ── Boot ───────────────────────────────────────────────────────────────
+    if ( document.readyState === 'loading' ) {
+        document.addEventListener( 'DOMContentLoaded', init );
+    } else {
+        init();
+    }
+
+} )();

@@ -1,0 +1,161 @@
+/**
+ * Aradel Financial Calendar — Full Page
+ * File: /wp-content/mu-plugins/aradel-financial-calendar-page.js
+ *
+ * Handles:
+ *  1. Tab switching (Upcoming / Past) with ARIA state management
+ *  2. Scroll-reveal (IntersectionObserver) — cards ease in as they enter viewport
+ *  3. Tap toggle (touch devices) — first tap opens card (dark state + actions),
+ *     second tap or tap outside closes it
+ */
+
+( function () {
+
+    'use strict';
+
+    /* ─────────────────────────────────────────
+       1.  TAB SWITCHING
+    ───────────────────────────────────────── */
+
+    function initTabs() {
+
+        const tablist = document.querySelector( '.ar-fcal__tabs' );
+        if ( ! tablist ) return;
+
+        const tabs   = Array.from( tablist.querySelectorAll( '.ar-fcal__tab' ) );
+        const panels = tabs.map( tab => document.getElementById( tab.getAttribute( 'aria-controls' ) ) );
+
+        function activateTab( index ) {
+
+            tabs.forEach( ( tab, i ) => {
+                const isActive = i === index;
+                tab.setAttribute( 'aria-selected', isActive ? 'true' : 'false' );
+                tab.classList.toggle( 'ar-fcal__tab--active', isActive );
+            } );
+
+            panels.forEach( ( panel, i ) => {
+                if ( i === index ) {
+                    panel.removeAttribute( 'hidden' );
+                    revealCardsIn( panel );
+                } else {
+                    panel.setAttribute( 'hidden', '' );
+                }
+            } );
+        }
+
+        tabs.forEach( ( tab, i ) => {
+            tab.addEventListener( 'click', () => activateTab( i ) );
+
+            tab.addEventListener( 'keydown', ( e ) => {
+                let next = i;
+                if ( e.key === 'ArrowRight' ) next = ( i + 1 ) % tabs.length;
+                if ( e.key === 'ArrowLeft'  ) next = ( i - 1 + tabs.length ) % tabs.length;
+                if ( next !== i ) {
+                    tabs[ next ].focus();
+                    activateTab( next );
+                }
+            } );
+        } );
+    }
+
+    /* ─────────────────────────────────────────
+       2.  SCROLL-REVEAL
+    ───────────────────────────────────────── */
+
+    let observer = null;
+
+    function buildObserver() {
+        observer = new IntersectionObserver(
+            ( entries ) => {
+                entries.forEach( ( entry ) => {
+                    if ( entry.isIntersecting ) {
+                        entry.target.classList.add( 'is-visible' );
+                        observer.unobserve( entry.target );
+                    }
+                } );
+            },
+            {
+                rootMargin: '0px 0px -60px 0px',
+                threshold:  0.1,
+            }
+        );
+    }
+
+    function revealCardsIn( container ) {
+        if ( ! observer ) return;
+        const cards = container.querySelectorAll( '[data-ar-fcal-reveal]' );
+        cards.forEach( ( card, i ) => {
+            card.style.transitionDelay = ( i * 80 ) + 'ms';
+            observer.observe( card );
+        } );
+    }
+
+    /* ─────────────────────────────────────────
+       3.  TAP TOGGLE  (touch devices only)
+       First tap  → .is-tapped  (dark state + actions visible)
+       Second tap → dismisses back to default
+       Tap outside → closes all open cards
+       Tap on a link inside open card → allows navigation
+    ───────────────────────────────────────── */
+
+    function initTapToggle() {
+
+        // Only apply on touch-primary devices (no hover capability).
+        if ( ! window.matchMedia( '(hover: none)' ).matches ) return;
+
+        const section = document.querySelector( '.ar-fcal__section' );
+        if ( ! section ) return;
+
+        section.addEventListener( 'click', ( e ) => {
+
+            const card = e.target.closest( '.ar-fcal__card' );
+
+            // Tap on a link inside an already-open card — let it navigate.
+            if ( card && card.classList.contains( 'is-tapped' ) && e.target.closest( 'a' ) ) {
+                return;
+            }
+
+            if ( card ) {
+                const isOpen = card.classList.contains( 'is-tapped' );
+
+                // Close all open cards first.
+                section.querySelectorAll( '.ar-fcal__card.is-tapped' )
+                       .forEach( c => c.classList.remove( 'is-tapped' ) );
+
+                // If it was closed, open it.
+                if ( ! isOpen ) {
+                    card.classList.add( 'is-tapped' );
+                }
+
+                return;
+            }
+
+            // Tap outside any card — close all.
+            section.querySelectorAll( '.ar-fcal__card.is-tapped' )
+                   .forEach( c => c.classList.remove( 'is-tapped' ) );
+        } );
+    }
+
+    /* ─────────────────────────────────────────
+       4.  INIT
+    ───────────────────────────────────────── */
+
+    function init() {
+        buildObserver();
+
+        const upcomingPanel = document.getElementById( 'ar-fcal-upcoming' );
+        if ( upcomingPanel ) {
+            revealCardsIn( upcomingPanel );
+        }
+
+        initTabs();
+        initTapToggle();
+    }
+
+    if ( document.readyState === 'loading' ) {
+        document.addEventListener( 'DOMContentLoaded', init );
+    } else {
+        init();
+    }
+
+} )();

@@ -1,0 +1,19 @@
+/**
+ * Aradel - Investor Market Widget
+ * /wp-content/mu-plugins/aradel-investor-market-widget/assets/aradel-investor-market-widget.js
+ *
+ * Share price data is now fetched server-side via aradel-market-data.php
+ * and rendered directly into the DOM by the PHP shortcode. The previous
+ * client-side polling stub has been removed as it is no longer needed.
+ *
+ * This file is kept as a minimal boot script for any future client-side
+ * enhancements to the widget. It currently has no active behaviour.
+ */
+
+(function () {
+    'use strict';
+
+    // Reserved for future client-side widget enhancements.
+    // Share price is now served by PHP (aradel-market-data.php).
+
+}());

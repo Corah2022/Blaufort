@@ -1,0 +1,1353 @@
+/* =========================================================
+   Aradel Nav (Overlay + Mega Pills + Mobile Accordion)
+   Two-mode system: MENU MODE (content-height) + SEARCH MODE (full takeover)
+   ========================================================= */
+
+html { scrollbar-gutter: stable; }
+
+.aradel-nav{
+  font-family: "Nunito Sans", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  position: relative;
+  z-index: 9999;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+/* =========================
+   Top bar (closed state)
+   ========================= */
+.aradel-nav__top{
+  height: 92px;
+  background: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 clamp(var(--ads-gutter-min, 32px), var(--ads-gutter-vw, 4vw), var(--ads-gutter-max, 100px));
+}
+
+.aradel-nav__right{
+  display: flex;
+  align-items: center;
+  gap: 26px;
+}
+
+/* =========================
+   Ticker
+   ========================= */
+.aradel-nav__ticker{
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #111;
+  text-decoration: none;
+}
+
+.aradel-nav__ticker-label{
+  font-size: 14px;
+  letter-spacing: 2px;
+  margin-right: 6px;
+}
+
+.aradel-nav__ticker-price{
+  font-size: 24px;
+  letter-spacing: 0.2px;
+}
+
+.aradel-nav__ticker-currency{
+  font-size: 14px;
+  letter-spacing: 1px;
+  margin-left: 2px;
+}
+
+.aradel-nav__ticker-arrow{
+  width: 0;
+  height: 0;
+  border-left: 5px solid transparent;
+  border-right: 5px solid transparent;
+  border-bottom: 8px solid #1a8f3a;
+  transform: translateY(-2px);
+  margin-left: 6px;
+}
+
+.aradel-nav__ticker.is-up .aradel-nav__ticker-arrow{ border-bottom-color:#1a8f3a; }
+.aradel-nav__ticker.is-down .aradel-nav__ticker-arrow{
+  border-bottom: none;
+  border-top: 8px solid #c40018;
+  transform: translateY(2px);
+}
+.aradel-nav__ticker.is-flat .aradel-nav__ticker-arrow{
+  border: none;
+  width: 12px;
+  height: 2px;
+  background: #666;
+  border-radius: 2px;
+  transform: none;
+}
+
+/* =========================
+   Icon buttons
+   ========================= */
+.aradel-nav__iconBtn{
+  border: 0;
+  background: transparent;
+  width: 44px;
+  height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  position: relative;
+}
+
+.aradel-icon{
+  width: 26px;
+  height: 26px;
+  display: inline-block;
+  position: relative;
+}
+
+.aradel-icon--burger::before{
+  content:"";
+  position:absolute;
+  left:0; right:0; top:7px;
+  height:2px; background:#111; border-radius:2px;
+  box-shadow: 0 8px 0 #111, 0 16px 0 #111;
+}
+
+.aradel-icon--close::before,
+.aradel-icon--close::after{
+  content:"";
+  position:absolute;
+  left:2px; right:2px; top:12px;
+  height:2px; background:#111; border-radius:2px;
+}
+.aradel-icon--close::before{ transform: rotate(45deg); }
+.aradel-icon--close::after{ transform: rotate(-45deg); }
+
+.aradel-icon--search::before{
+  content:"";
+  position:absolute;
+  width:14px; height:14px;
+  border:2px solid #111;
+  border-radius:50%;
+  left:3px; top:3px;
+}
+.aradel-icon--search::after{
+  content:"";
+  position:absolute;
+  width:10px; height:2px;
+  background:#111;
+  transform:rotate(45deg);
+  left:14px; top:18px;
+  border-radius:2px;
+}
+
+/* =========================================================
+   OVERLAY — transparent interaction layer.
+   No background here. The glassy effect lives on .aradel-nav__menuSurface
+   so it only appears behind the actual content panel, not the whole viewport.
+   ========================================================= */
+.aradel-nav__overlay{
+  position: fixed;
+  inset: 0;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity .35s ease, visibility 0s .35s;
+  z-index: 999999;
+  overflow-x: clip;
+  overflow-y: hidden;
+}
+
+.aradel-nav.is-open .aradel-nav__overlay{
+  opacity: 1;
+  visibility: visible;
+  transition-delay: 0s;
+}
+
+/* =========================================================
+   OVERLAY BAR — header row inside the overlay
+   ========================================================= */
+.aradel-nav__overlayBar{
+  height: 92px;
+  padding: 0 clamp(var(--ads-gutter-min, 32px), var(--ads-gutter-vw, 4vw), var(--ads-gutter-max, 100px));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid rgba(0,0,0,.08);
+  position: sticky;
+  top: 0;
+  background: rgba(255,255,255,.97);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+  z-index: 3;
+}
+
+/* =========================================================
+   MENU SURFACE — the glassy content panel in MENU MODE.
+   This is the ONLY element that carries the translucent white glass effect.
+   Sizes to content; height animated by JS between sections.
+   Hidden when search mode is active.
+   ========================================================= */
+.aradel-nav__menuSurface{
+  background: rgba(255,255,255,.82);
+  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(20px);
+  border-bottom: 1px solid rgba(0,0,0,.06);
+  box-shadow: 0 8px 40px rgba(0,0,0,.07);
+  /* Keep the overlay bar available while long desktop panels scroll. */
+  max-height: calc(100vh - 92px);
+  max-height: calc(100dvh - 92px);
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-gutter: stable;
+
+  /* Entry animation — slides in below overlayBar */
+  transform: translateY(-10px);
+  opacity: 0;
+  transition:
+    transform .35s cubic-bezier(0.16, 1, 0.3, 1),
+    opacity .3s ease,
+    height .35s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.aradel-nav.is-open .aradel-nav__menuSurface{
+  transform: translateY(0);
+  opacity: 1;
+}
+
+/* Hide menu surface when search takes over */
+.aradel-nav.is-search-open .aradel-nav__menuSurface{
+  display: none;
+}
+
+/* =========================
+   Menu strip
+   ========================= */
+.aradel-nav__menuWrap{
+  padding: 18px clamp(var(--ads-gutter-min, 32px), var(--ads-gutter-vw, 4vw), var(--ads-gutter-max, 100px));
+  border-bottom: 1px solid rgba(0,0,0,.06);
+}
+
+.aradel-nav__menu{
+  list-style: none;
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  column-gap: clamp(16px, 3vw, 56px);
+  row-gap: 14px;
+  padding: 0;
+  margin: 0;
+  align-items: flex-start;
+}
+
+.aradel-nav__menu > li{
+  position: relative;
+  padding-top: 14px;
+}
+
+.aradel-nav__menu > li > a{
+  text-decoration: none;
+  color: #111;
+  font-size: 18px;
+  display: inline-block;
+  padding: 6px 0;
+  /* Real links — use pointer cursor */
+  cursor: pointer;
+}
+
+/* Stable red indicator */
+.aradel-nav__menu > li::before{
+  content:"";
+  position:absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%) scaleX(0);
+  transform-origin: center;
+  width: 92px;
+  height: 6px;
+  background: #c40018;
+  border-radius: 999px;
+  transition: transform 220ms ease;
+}
+
+.aradel-nav__menu > li.current-menu-item::before,
+.aradel-nav__menu > li.is-active::before{
+  transform: translateX(-50%) scaleX(1);
+}
+
+/* =========================
+   Mega area (headline + pills)
+   Content-responsive height; scrolls internally when very tall.
+   ========================= */
+.aradel-nav__mega{
+  padding: 76px clamp(var(--ads-gutter-min, 32px), 6vw, 120px) 56px;
+  max-width: var(--ads-container-max, 1280px);
+  margin: 0 auto;
+  display: none;
+  grid-template-columns: 1.25fr 1fr;
+  gap: 56px;
+  align-items: start;
+  /* Content drives height; the menu surface supplies viewport scrolling. */
+}
+
+.aradel-nav.has-selection .aradel-nav__mega{ display: grid; }
+
+.aradel-nav__megaHeadline{
+  font-size: 48px;
+  line-height: 1.2;
+  letter-spacing: -0.4px;
+  color: #111;
+  margin: 20px 0 0 40px;
+  max-width: 520px;
+}
+
+@media (max-width: 1024px){
+.aradel-nav__megaHeadline{
+  font-size: 40px;
+  margin: 20px 0 0 70px;
+}
+}
+
+.aradel-nav__megaRight{
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+  align-items: stretch;
+  justify-items: center;
+}
+
+/* 2-column layout only when JS adds this class (>5 pills) */
+.aradel-nav__megaRight.has-many-pills{
+  grid-template-columns: 1fr 1fr;
+  justify-items: stretch;
+}
+
+.aradel-pill{
+  background: rgba(255, 255, 255, 0.92);
+  color: #111;
+  text-decoration: none !important;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  padding: 18px 22px;
+  border-radius: 12px;
+  width: 100%;
+  min-height: 60px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  font-size: 18px;
+  line-height: 1.2;
+  box-sizing: border-box;
+  box-shadow:
+    0 12px 28px rgba(1, 48, 58, 0.10),
+    0 1px 0 rgba(255, 255, 255, 0.28) inset;
+  transition:
+    background 180ms ease,
+    border-color 180ms ease,
+    box-shadow 180ms ease,
+    transform 180ms ease;
+}
+
+/* 2-column mode: pills fill column, font scales down slightly */
+.aradel-nav__megaRight.has-many-pills .aradel-pill{
+  width: 100%;
+  font-size: 16px;
+  padding: 14px 16px;
+}
+
+/* Odd-count two-column: centre the orphan last item (pill or group) without spanning full row */
+.aradel-nav__megaRight.has-many-pills > :last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+  justify-self: center;
+  width: calc(50% - 6px); /* matches a normal single-column pill width: (100% - 12px gap) / 2 */
+}
+
+/* =========================
+   Branded accent backing — sits behind the pills cluster via ::before.
+   Uses z-index: -1 so it renders below non-positioned pill children
+   within the stacking context created by megaRight's will-change.
+   Mobile: mega is display:none so no carryover. Desktop/tablet only.
+   Animation hooks into existing is-nav-entering/entered/exiting classes.
+   ========================= */
+.aradel-nav__megaRight::before {
+  content: "";
+  position: absolute;
+  inset: -32px;
+  border-radius: 20px;
+  background:
+    radial-gradient(
+      circle at 84% 88%,
+      rgba(196, 0, 24, 0.54) 0%,
+      rgba(196, 0, 24, 0.44) 17%,
+      rgba(196, 0, 24, 0.24) 34%,
+      rgba(196, 0, 24, 0.08) 48%,
+      rgba(196, 0, 24, 0.00) 66%
+    ),
+    radial-gradient(
+      circle at 68% 78%,
+      rgba(196, 0, 24, 0.16) 0%,
+      rgba(196, 0, 24, 0.10) 18%,
+      rgba(196, 0, 24, 0.00) 44%
+    ),
+    linear-gradient(
+      154deg,
+      #01303A 0%,
+      rgba(1, 48, 58, 0.97) 38%,
+      rgba(3, 39, 50, 0.98) 68%,
+      rgba(8, 30, 40, 1) 100%
+    );
+  box-shadow:
+    0 22px 44px rgba(1, 48, 58, 0.18);
+  pointer-events: none;
+  z-index: -1;
+
+  /* Default: invisible, ready for enter */
+  opacity: 0;
+  transform: translateY(10px);
+  transition: none;
+}
+
+.aradel-pill__label{
+  position: relative;
+  display: inline-block;
+  text-decoration: none;
+}
+
+.aradel-pill__label::after{
+  content:"";
+  position:absolute;
+  left:0;
+  right:0;
+  bottom:-6px;
+  height:2px;
+  background: currentColor;
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 220ms ease;
+  opacity: 0.9;
+}
+
+.aradel-pill:hover .aradel-pill__label::after,
+.aradel-pill:focus-visible .aradel-pill__label::after{
+  transform: scaleX(1);
+}
+
+.aradel-pill:hover,
+.aradel-pill:focus-visible{
+  background: rgba(255, 255, 255, 0.97);
+  border-color: rgba(255, 255, 255, 0.3);
+  box-shadow:
+    0 18px 34px rgba(1, 48, 58, 0.16),
+    0 1px 0 rgba(255, 255, 255, 0.4) inset;
+  transform: translateY(-1px);
+}
+
+/* =========================
+   Nested pill group
+   Parent pill + child links as one grid-cell component.
+   ========================= */
+
+/* Group wrapper — occupies one grid slot, grows downward when expanded */
+.aradel-pillGroup {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+/* Parent pill with children — flex row: label link + chevron button */
+.aradel-pill--has-children {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0;
+  gap: 0;
+}
+
+/* The clickable label portion — still a real link */
+.aradel-pill__main {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none !important;
+  color: #111;
+  font-size: 18px;
+  line-height: 1.2;
+  padding: 18px 12px 18px 22px;
+  min-height: 60px;
+  box-sizing: border-box;
+  transition: color 180ms ease, background 180ms ease;
+}
+
+.aradel-nav__megaRight.has-many-pills .aradel-pill__main {
+  font-size: 16px;
+  padding: 14px 10px 14px 16px;
+}
+
+/* Underline hover on main link label (mirrors flat pill behaviour) */
+.aradel-pill__main .aradel-pill__label::after {
+  content: "";
+  position: absolute;
+  left: 0; right: 0; bottom: -6px;
+  height: 2px;
+  background: currentColor;
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 220ms ease;
+  opacity: 0.9;
+}
+.aradel-pill__main:hover .aradel-pill__label::after,
+.aradel-pill__main:focus-visible .aradel-pill__label::after {
+  transform: scaleX(1);
+}
+
+/* Chevron expand button */
+.aradel-pill__chevron-btn {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  min-height: 60px;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  padding: 0;
+  color: #c40018;
+  border-left: 1px solid rgba(1, 48, 58, 0.10);
+  border-radius: 0 12px 12px 0;
+  transition: background 150ms ease, color 150ms ease;
+}
+
+.aradel-pill__chevron-btn:hover,
+.aradel-pill__chevron-btn:focus-visible {
+  background: rgba(1, 48, 58, 0.06);
+  color: #01303A;
+  outline: none;
+}
+
+/* Chevron icon — pure CSS chevron */
+.aradel-pill__chevron {
+  display: block;
+  width: 10px;
+  height: 10px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(45deg) translateY(-2px);
+  transition: transform 240ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.aradel-pillGroup.is-expanded .aradel-pill__chevron {
+  transform: rotate(-135deg) translateY(-2px);
+}
+
+/* Child links container — collapsed by default; height animated by JS */
+.aradel-pill__children {
+  overflow: hidden;
+  height: 0;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    height  0.35s cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 0.25s ease;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0 8px;
+  box-sizing: border-box;
+}
+
+.aradel-pillGroup.is-expanded .aradel-pill__children {
+  padding: 6px 8px 8px;
+  visibility: visible;
+}
+
+/* Keep keyboard focus distinct from the hover treatment. */
+.aradel-nav :is(a, button):focus-visible {
+  outline: 2px solid var(--ads-brand-red, #C1000F);
+  outline-offset: 3px;
+}
+
+/* Individual child link */
+.aradel-pill__child-link {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  background: rgba(255, 255, 255, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: #111;
+  text-decoration: none !important;
+  font-size: 15px;
+  line-height: 1.2;
+  padding: 12px 16px;
+  border-radius: 8px;
+  min-height: 44px;
+  box-sizing: border-box;
+  box-shadow: 0 10px 22px rgba(1, 48, 58, 0.08);
+  transition:
+    background 150ms ease,
+    border-color 150ms ease,
+    box-shadow 150ms ease,
+    color 150ms ease,
+    transform 150ms ease;
+}
+
+.aradel-pill__child-link:hover,
+.aradel-pill__child-link:focus-visible {
+  background: #01303A;
+  border-color: rgba(255, 255, 255, 0.18);
+  color: #fff;
+  box-shadow: 0 12px 24px rgba(1, 48, 58, 0.22);
+  transform: translateY(-1px);
+  outline: none;
+}
+
+/* =========================
+   Mega panel — content transition
+   Tuning values labelled for easy adjustment
+   ========================= */
+
+/* -- Timing tokens -- */
+:root {
+  --nav-exit-dur:   0.22s;   /* how fast old content leaves   */
+  --nav-enter-dur:  1.0s;    /* how slow new content arrives  */
+  --nav-enter-ease: cubic-bezier(0.16, 1, 0.3, 1); /* soft exp ease-out — matches module system */
+  --nav-travel:     22px;    /* vertical travel distance      */
+  --nav-pill-stagger: 55ms;  /* delay increment between pills */
+}
+
+/* Left column (headline) wrapper */
+.aradel-nav__megaLeft {
+  will-change: opacity, transform;
+  transition:
+    opacity  var(--nav-exit-dur)  ease,
+    transform var(--nav-exit-dur) ease;
+}
+
+/* Right column (pills) wrapper */
+.aradel-nav__megaRight {
+  will-change: opacity, transform;
+  transition:
+    opacity  var(--nav-exit-dur)  ease,
+    transform var(--nav-exit-dur) ease;
+}
+
+/* ── Exit state — content leaving ── */
+.aradel-nav__megaLeft.is-nav-exiting,
+.aradel-nav__megaRight.is-nav-exiting {
+  opacity: 0;
+  transform: translateY(calc(var(--nav-travel) * -0.4));
+  transition:
+    opacity   var(--nav-exit-dur) ease,
+    transform var(--nav-exit-dur) ease;
+}
+
+/* ── Enter: initial state (before transition plays) ── */
+.aradel-nav__megaLeft.is-nav-entering,
+.aradel-nav__megaRight.is-nav-entering {
+  opacity: 0;
+  transform: translateY(var(--nav-travel));
+  transition: none;
+}
+
+/* ── Enter: settled state (transition plays to here) ── */
+.aradel-nav__megaLeft.is-nav-entered,
+.aradel-nav__megaRight.is-nav-entered {
+  opacity: 1;
+  transform: translateY(0);
+  transition:
+    opacity   var(--nav-enter-dur) var(--nav-enter-ease),
+    transform var(--nav-enter-dur) var(--nav-enter-ease);
+}
+
+/* ── Pills + groups: individual stagger via nth-child ── */
+.aradel-nav__megaRight.is-nav-entering > .aradel-pill,
+.aradel-nav__megaRight.is-nav-entering > .aradel-pillGroup,
+.aradel-nav__megaRight.is-nav-entered  > .aradel-pill,
+.aradel-nav__megaRight.is-nav-entered  > .aradel-pillGroup {
+  opacity: 0;
+  transform: translateY(var(--nav-travel));
+  transition: none;
+}
+
+.aradel-nav__megaRight.is-nav-entered > .aradel-pill,
+.aradel-nav__megaRight.is-nav-entered > .aradel-pillGroup {
+  opacity: 1;
+  transform: translateY(0);
+  transition:
+    opacity   var(--nav-enter-dur) var(--nav-enter-ease),
+    transform var(--nav-enter-dur) var(--nav-enter-ease);
+}
+
+/* ── Accent backing state transitions ── */
+
+/* Exit: backing fades out slightly ahead of content */
+.aradel-nav__megaRight.is-nav-exiting::before {
+  opacity: 0;
+  transform: translateY(calc(var(--nav-travel) * -0.3));
+  transition:
+    opacity   var(--nav-exit-dur) ease,
+    transform var(--nav-exit-dur) ease;
+}
+
+/* Enter initial: snap to start position instantly (no transition) */
+.aradel-nav__megaRight.is-nav-entering::before {
+  opacity: 0;
+  transform: translateY(10px);
+  transition: none;
+}
+
+/* Enter settled: backing fades in before pills complete their stagger */
+.aradel-nav__megaRight.is-nav-entered::before {
+  opacity: 1;
+  transform: translateY(0);
+  transition:
+    opacity   0.60s var(--nav-enter-ease),
+    transform 0.60s var(--nav-enter-ease);
+}
+
+/* Stagger delays — up to 10 items (pills or groups); extend if needed */
+.aradel-nav__megaRight.is-nav-entered > :nth-child(1)  { transition-delay: 0ms; }
+.aradel-nav__megaRight.is-nav-entered > :nth-child(2)  { transition-delay: calc(var(--nav-pill-stagger) * 1); }
+.aradel-nav__megaRight.is-nav-entered > :nth-child(3)  { transition-delay: calc(var(--nav-pill-stagger) * 2); }
+.aradel-nav__megaRight.is-nav-entered > :nth-child(4)  { transition-delay: calc(var(--nav-pill-stagger) * 3); }
+.aradel-nav__megaRight.is-nav-entered > :nth-child(5)  { transition-delay: calc(var(--nav-pill-stagger) * 4); }
+.aradel-nav__megaRight.is-nav-entered > :nth-child(6)  { transition-delay: calc(var(--nav-pill-stagger) * 5); }
+.aradel-nav__megaRight.is-nav-entered > :nth-child(7)  { transition-delay: calc(var(--nav-pill-stagger) * 6); }
+.aradel-nav__megaRight.is-nav-entered > :nth-child(8)  { transition-delay: calc(var(--nav-pill-stagger) * 7); }
+.aradel-nav__megaRight.is-nav-entered > :nth-child(9)  { transition-delay: calc(var(--nav-pill-stagger) * 8); }
+.aradel-nav__megaRight.is-nav-entered > :nth-child(10) { transition-delay: calc(var(--nav-pill-stagger) * 9); }
+
+/* ── Reduced motion + global motion-off override ── */
+@media (prefers-reduced-motion: reduce) {
+  .aradel-nav__menuSurface,
+  .aradel-nav__megaLeft,
+  .aradel-nav__megaRight,
+  .aradel-nav__megaLeft.is-nav-exiting,
+  .aradel-nav__megaRight.is-nav-exiting,
+  .aradel-nav__megaLeft.is-nav-entering,
+  .aradel-nav__megaRight.is-nav-entering,
+  .aradel-nav__megaLeft.is-nav-entered,
+  .aradel-nav__megaRight.is-nav-entered,
+  .aradel-nav__megaRight.is-nav-entering  > .aradel-pill,
+  .aradel-nav__megaRight.is-nav-entering  > .aradel-pillGroup,
+  .aradel-nav__megaRight.is-nav-entered   > .aradel-pill,
+  .aradel-nav__megaRight.is-nav-entered   > .aradel-pillGroup,
+  .aradel-nav__megaRight::before,
+  .aradel-nav__megaRight.is-nav-exiting::before,
+  .aradel-nav__megaRight.is-nav-entering::before,
+  .aradel-nav__megaRight.is-nav-entered::before,
+  .aradel-pill__children,
+  .aradel-pill__chevron {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+  }
+}
+
+body.ar-motion-off .aradel-nav__menuSurface,
+body.ar-motion-off .aradel-nav__megaLeft,
+body.ar-motion-off .aradel-nav__megaRight,
+body.ar-motion-off .aradel-nav__megaLeft.is-nav-exiting,
+body.ar-motion-off .aradel-nav__megaRight.is-nav-exiting,
+body.ar-motion-off .aradel-nav__megaLeft.is-nav-entering,
+body.ar-motion-off .aradel-nav__megaRight.is-nav-entering,
+body.ar-motion-off .aradel-nav__megaLeft.is-nav-entered,
+body.ar-motion-off .aradel-nav__megaRight.is-nav-entered,
+body.ar-motion-off .aradel-nav__megaRight.is-nav-entering  > .aradel-pill,
+body.ar-motion-off .aradel-nav__megaRight.is-nav-entering  > .aradel-pillGroup,
+body.ar-motion-off .aradel-nav__megaRight.is-nav-entered   > .aradel-pill,
+body.ar-motion-off .aradel-nav__megaRight.is-nav-entered   > .aradel-pillGroup,
+body.ar-motion-off .aradel-nav__megaRight::before,
+body.ar-motion-off .aradel-nav__megaRight.is-nav-exiting::before,
+body.ar-motion-off .aradel-nav__megaRight.is-nav-entering::before,
+body.ar-motion-off .aradel-nav__megaRight.is-nav-entered::before,
+body.ar-motion-off .aradel-pill__children,
+body.ar-motion-off .aradel-pill__chevron {
+  opacity: 1 !important;
+  transform: none !important;
+  transition: none !important;
+}
+
+
+/* =========================
+   Mobile (Accordion)
+   Full-screen white overlay; menuSurface is transparent within it.
+   ========================= */
+@media (max-width: 768px){
+  .aradel-nav__ticker{ display: none !important; }
+
+  .aradel-nav__top,
+  .aradel-nav__overlayBar{
+    height: 64px;
+    padding-left: 20px;
+    padding-right: 20px;
+  }
+
+  .aradel-nav__right{ gap: 14px; }
+  .aradel-nav__iconBtn{ width: 40px; height: 40px; }
+  .aradel-icon{ width: 24px; height: 24px; }
+
+  /* On mobile: solid white, no blur — cleaner for small screens */
+  .aradel-nav__overlay{
+    background: #fff !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    overflow-y: auto;
+  }
+
+  .aradel-nav__overlayBar{
+    background: #fff !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+
+  /* Menu surface is transparent on mobile — overlay provides the bg */
+  .aradel-nav__menuSurface{
+    background: transparent !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    border-bottom: none !important;
+    box-shadow: none !important;
+    overflow: visible !important;
+    max-height: none !important;
+    height: auto !important;
+    transform: none !important;
+    opacity: 1 !important;
+    transition: none !important;
+  }
+
+  .aradel-nav__menuWrap{
+    border-bottom: none !important;
+    padding: 0 0 12px !important; /* room to reveal the final link's focus ring */
+  }
+
+  .aradel-nav__mega,
+  .aradel-nav.has-selection .aradel-nav__mega{
+    display: none !important;
+  }
+
+  .aradel-nav__menu{
+    flex-direction: column !important;
+    flex-wrap: nowrap !important;
+    justify-content: flex-start !important;
+    align-items: stretch !important;
+    padding: 40px 0 0 0 !important;
+    margin: 0 !important;
+    row-gap: 0 !important;
+    column-gap: 0 !important;
+  }
+
+  .aradel-nav__menu > li{
+    padding-top: 0 !important;
+    position: relative;
+    border-bottom: 1px solid rgba(0,0,0,.1);
+  }
+
+  .aradel-nav__menu > li::before{ display: none !important; }
+
+  /* Real link — navigates to parent page */
+  .aradel-nav__menu > li > a{
+    display: flex !important;
+    align-items: center;
+    width: 100%;
+    box-sizing: border-box;
+    cursor: pointer !important;
+    font-size: 18px !important;
+    font-weight: 400;
+    color: #111;
+    padding: 22px 56px 22px 20px !important;
+    line-height: 1.2;
+  }
+
+  .aradel-nav__menu > li.is-mob-open > a{
+    font-weight: 600 !important;
+    color: #c40018 !important;
+  }
+
+  /* Separate toggle button — opens/closes submenu, NOT the label link */
+  .aradel-mob-toggle{
+    position: absolute;
+    right: 16px;
+    top: 22px;
+    width: 28px;
+    height: 28px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: transparent;
+    border: none;
+    cursor: pointer;
+    color: #111;
+    font-size: 22px;
+    font-weight: 300;
+    line-height: 1;
+    padding: 0;
+  }
+
+  .aradel-mob-sub{
+    display: none;
+    padding: 6px 20px 22px 20px;
+    flex-direction: column;
+    animation: mobSubOpen 200ms ease forwards;
+  }
+
+  .aradel-nav__menu > li.is-mob-open > .aradel-mob-sub{
+    display: flex;
+  }
+
+  .aradel-mob-link{
+    display: block;
+    text-decoration: none;
+    color: #333;
+    font-size: 15px;
+    padding: 10px 0;
+    border-bottom: 1px solid rgba(0,0,0,.06);
+    transition: color 150ms ease;
+  }
+
+  .aradel-mob-link:last-child{ border-bottom: none; }
+  .aradel-mob-link:hover{ color: #c40018; }
+
+  /* Child links in mobile accordion — indented beneath parent pill label */
+  .aradel-mob-link--child {
+    padding-left: 20px;
+    font-size: 14px;
+    color: #555;
+  }
+  .aradel-mob-link--child::before {
+    content: "↳ ";
+    color: #c40018;
+    font-size: 12px;
+  }
+  .aradel-mob-link--child:hover { color: #c40018; }
+
+  @keyframes mobSubOpen{
+    from{ opacity: 0; transform: translateY(-6px); }
+    to  { opacity: 1; transform: translateY(0); }
+  }
+}
+
+/* =========================
+   Desktop/tablet: red bar flush to strip edge
+   ========================= */
+@media (min-width: 769px){
+  nav.aradel-nav__menuWrap{
+    padding-top: 0 !important;
+    padding-bottom: 18px !important;
+  }
+
+  .aradel-nav__menu{
+    padding-top: 24px !important;
+  }
+
+  .aradel-nav__menu > li{
+    padding-top: 0 !important;
+  }
+
+  .aradel-nav__menu > li::before{
+    top: -24px !important;
+  }
+}
+
+/* =========================================================
+   SEARCH MODE — full visual takeover below the overlayBar
+   ========================================================= */
+
+/* Base: keep search panel hidden unless search open */
+.aradel-nav__searchPanel{
+  display: none;
+}
+
+.aradel-nav.is-search-open .aradel-nav__searchPanel{
+  display: flex;
+  flex-direction: column;
+  position: absolute;
+  top: 92px;          /* sits flush below the overlayBar */
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 2;
+  overflow: hidden;   /* children scroll, not the panel itself */
+
+  opacity: 0;
+  transform: translateY(-10px);
+  animation: aradelSearchIn 320ms ease forwards;
+
+  background: rgba(255,255,255,.92);
+  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(20px);
+}
+
+@keyframes aradelSearchIn{
+  to{ opacity: 1; transform: translateY(0); }
+}
+
+/* Mobile: overlayBar is shorter */
+@media (max-width: 768px){
+  .aradel-nav.is-search-open .aradel-nav__searchPanel{
+    top: 64px;
+  }
+}
+
+.aradel-nav__searchForm{
+  max-width: var(--ads-container-max, 1280px);
+  margin: 0 auto;
+  padding: 64px clamp(var(--ads-gutter-min, 32px), 6vw, 120px) 24px;
+  position: relative;
+  flex-shrink: 0;               /* form never compresses — body scrolls below */
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.aradel-nav__searchForm::before{
+  content: "Enter search term";
+  display: block;
+  font-size: 14px;
+  color: rgba(0,0,0,.55);
+  margin-bottom: 18px;
+}
+
+.aradel-nav__searchInput{
+  width: 100%;
+  border: 0;
+  border-bottom: 1px solid rgba(0,0,0,.18);
+  background: transparent;
+  padding: 0 0 18px 0;
+
+  font-size: 72px;
+  line-height: 1.02;
+  font-weight: 700;
+  letter-spacing: -1px;
+
+  color: rgba(0,0,0,.22);
+  outline: none;
+}
+
+.aradel-nav__searchInput:focus{
+  border-bottom-color: rgba(196,0,24,.55);
+  color: rgba(0,0,0,.85);
+}
+
+.aradel-nav__searchInput::placeholder{
+  color: rgba(0,0,0,.22);
+}
+
+@media (max-width: 768px){
+  .aradel-nav__searchInput{
+    font-size: clamp(28px, 8vw, 56px);
+    letter-spacing: normal;
+  }
+}
+
+.aradel-nav__searchGo,
+.aradel-nav__searchClose{
+  display: none !important;
+}
+
+/* ── Search icon swaps to X ── */
+.aradel-nav__iconBtn[data-nav-search-toggle].is-x .aradel-icon{
+  opacity: 0;
+}
+
+.aradel-nav__iconBtn[data-nav-search-toggle].is-x::before,
+.aradel-nav__iconBtn[data-nav-search-toggle].is-x::after{
+  content:"";
+  position:absolute;
+  left: 10px;
+  right: 10px;
+  top: 50%;
+  height: 2px;
+  background: #111;
+  border-radius: 2px;
+}
+
+.aradel-nav__iconBtn[data-nav-search-toggle].is-x::before{
+  transform: translateY(-50%) rotate(45deg);
+}
+.aradel-nav__iconBtn[data-nav-search-toggle].is-x::after{
+  transform: translateY(-50%) rotate(-45deg);
+}
+
+/* Hide the menu-close X while search is open to avoid double X */
+.aradel-nav.is-search-open [data-nav-close]{
+  display: none !important;
+}
+
+/* =========================================================
+   SEARCH RESULTS BODY — scrollable container below the form
+   ========================================================= */
+
+.aradel-nav__searchBody{
+  flex: 1 1 auto;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  max-width: var(--ads-container-max, 1280px);
+  width: 100%;
+  margin: 0 auto;
+  padding: 0 clamp(var(--ads-gutter-min, 32px), 6vw, 120px) 80px;
+  box-sizing: border-box;
+}
+
+/* ── Meta bar: "Showing results for X · 1–10 of 24 results" ── */
+.aradel-nav__searchMeta{
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 20px 0 0;
+  margin-bottom: 0;
+}
+
+.aradel-nav__searchMeta[hidden]{
+  display: none;
+}
+
+.aradel-nav__searchMetaText{
+  font-family: "Nunito Sans", system-ui, sans-serif;
+  font-size: 18px;
+  font-weight: 400;
+  line-height: 27px;
+  color: #474747;
+}
+
+.aradel-nav__searchMetaText em{
+  font-style: normal;
+  font-weight: 600;
+  color: #000;
+}
+
+.aradel-nav__searchMetaCount{
+  font-family: "Nunito Sans", system-ui, sans-serif;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 1.28px;
+  text-transform: uppercase;
+  color: #B2000F;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* ── Result rows ── */
+.aradel-nav__searchResults{
+  margin-top: 0;
+}
+
+/* Divider between rows */
+.aradel-nav__searchDivider{
+  height: 1px;
+  background: #A3A0A0;
+  margin: 0;
+}
+
+.aradel-nav__searchRow{
+  padding: 40px 0;
+}
+
+.aradel-nav__searchRow__inner{
+  display: grid;
+  gap: 24px;
+  align-items: start;
+}
+
+/* Image row: meta | content | image */
+.aradel-nav__searchRow--image .aradel-nav__searchRow__inner{
+  grid-template-columns: 180px 1fr 220px;
+  grid-template-areas: "meta content img";
+}
+
+/* No-image row: meta | content */
+.aradel-nav__searchRow--no-image .aradel-nav__searchRow__inner{
+  grid-template-columns: 220px 1fr;
+  grid-template-areas: "meta content";
+}
+
+/* ── Meta col ── */
+.aradel-nav__searchRow__meta{
+  grid-area: meta;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+.aradel-nav__searchRow__label{
+  font-family: "Nunito Sans", system-ui, sans-serif;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: 1.28px;
+  text-transform: uppercase;
+  color: #B2000F;
+  word-break: break-word;
+}
+
+.aradel-nav__searchRow__date{
+  font-family: "Nunito Sans", system-ui, sans-serif;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 20px;
+  color: #474747;
+  margin-top: 4px;
+}
+
+/* ── Content col ── */
+.aradel-nav__searchRow__content{
+  grid-area: content;
+  min-width: 0;
+}
+
+.aradel-nav__searchRow--image .aradel-nav__searchRow__content{
+  padding-right: 32px;
+}
+
+.aradel-nav__searchRow__title{
+  font-family: "Nunito Sans", system-ui, sans-serif;
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 32px;
+  color: #C1000F;
+  margin: 0 0 14px;
+}
+
+.aradel-nav__searchRow__titleLink{
+  color: inherit;
+  text-decoration: none;
+  transition: color 0.2s ease;
+}
+
+.aradel-nav__searchRow__titleLink:hover,
+.aradel-nav__searchRow__titleLink:focus-visible{
+  color: #01303A;
+  outline: none;
+}
+
+.aradel-nav__searchRow__excerpt{
+  font-family: "Nunito Sans", system-ui, sans-serif;
+  font-size: 18px;
+  font-weight: 400;
+  line-height: 27px;
+  color: #000;
+  margin: 0;
+}
+
+/* ── Image col ── */
+.aradel-nav__searchRow__img{
+  grid-area: img;
+}
+
+.aradel-nav__searchRow__imgLink{
+  display: block;
+  border-radius: 20px;
+  overflow: hidden;
+}
+
+.aradel-nav__searchRow__imgEl{
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: 20px;
+  transition: transform 0.35s ease, opacity 0.25s ease;
+}
+
+.aradel-nav__searchRow__imgLink:hover .aradel-nav__searchRow__imgEl{
+  transform: scale(1.03);
+  opacity: 0.92;
+}
+
+/* ── Keyword highlight ── */
+.aradel-nav__searchHighlight{
+  font-weight: 700;
+  font-style: normal;
+  color: inherit;
+  background: none;
+}
+
+/* ── Empty state ── */
+.aradel-nav__searchEmpty{
+  padding: 48px 0 80px;
+}
+
+.aradel-nav__searchEmpty p{
+  font-family: "Nunito Sans", system-ui, sans-serif;
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 32px;
+  color: #000;
+  margin: 0 0 12px;
+}
+
+.aradel-nav__searchEmpty small{
+  font-size: 18px;
+  font-weight: 400;
+  color: #474747;
+}
+
+/* ── Skeleton loader ── */
+.aradel-nav__searchSkeleton{
+  padding: 40px 0;
+}
+
+.aradel-nav__searchSkeleton + .aradel-nav__searchDivider,
+.aradel-nav__searchDivider + .aradel-nav__searchSkeleton{
+  display: none; /* dividers around skeletons hidden */
+}
+
+.aradel-nav__searchSkeleton__inner{
+  display: grid;
+  grid-template-columns: 220px 1fr;
+  gap: 24px;
+  align-items: start;
+}
+
+.aradel-nav__sk{
+  border-radius: 4px;
+  background: linear-gradient(90deg, #f0f0f0 25%, #e0e0e0 50%, #f0f0f0 75%);
+  background-size: 200% 100%;
+  animation: arNavSkShimmer 1.4s infinite;
+}
+
+@keyframes arNavSkShimmer{
+  0%   { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+.aradel-nav__sk--label{  height: 14px; width: 80%; margin-bottom: 10px; }
+.aradel-nav__sk--date{   height: 12px; width: 55%; }
+.aradel-nav__sk--title{  height: 28px; width: 90%; margin-bottom: 14px; }
+.aradel-nav__sk--line{   height: 16px; width: 100%; margin-bottom: 8px; }
+.aradel-nav__sk--line2{  height: 16px; width: 70%; }
+
+/* ── Load more strip ── */
+.aradel-nav__searchLoadMore{
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  margin-top: 48px;
+  padding-top: 48px;
+  border-top: 1px solid #A3A0A0;
+}
+
+.aradel-nav__searchLoadMore[hidden]{
+  display: none;
+}
+
+.aradel-nav__searchLoadMoreCount{
+  font-family: "Nunito Sans", system-ui, sans-serif;
+  font-size: 14px;
+  font-weight: 400;
+  color: #474747;
+  margin: 0;
+}
+
+/* ── Loading spinner on load more button ── */
+.aradel-nav__searchLoadMore.is-loading .ar-action__circle{
+  opacity: 0.5;
+  pointer-events: none;
+}

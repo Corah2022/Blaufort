@@ -1,0 +1,251 @@
+/**
+ * Full Year Results — JS (Module 16)
+ * - Count-up engine (easeOutCubic, ~1200ms)
+ * - Label fade-in after number finishes
+ * - Pager: 4 per view desktop (strict), 2 tablet, 1 mobile
+ * - Dots: click + keyboard
+ * - Runs once on viewport entry (IntersectionObserver, threshold 35%)
+ * - Respects prefers-reduced-motion
+ *
+ * NOTE: Stats engine and pager logic are intentionally duplicated here
+ *       (not shared with aradel-at-a-glance.js) for module independence.
+ *       Refactor into shared utility later.
+ */
+(() => {
+  'use strict';
+
+  const REDUCED = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const COUNT_DURATION = 1200; // ms
+
+  // ── Number helpers ──────────────────────────────────────────
+  function easeOutCubic(t) {
+    return 1 - Math.pow(1 - t, 3);
+  }
+
+  function formatNumber(value, decimals) {
+    if (decimals > 0) {
+      return value.toFixed(decimals).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    }
+    return Math.round(value).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  }
+
+  function buildDisplay(prefix, numStr, suffix) {
+    return prefix + numStr + suffix;
+  }
+
+  // ── Count-up for a single .fyr-stat element ─────────────────
+  function countUp(statEl, onComplete) {
+    const target   = parseFloat(statEl.dataset.value)   || 0;
+    const prefix   = statEl.dataset.prefix  || '';
+    const suffix   = statEl.dataset.suffix  || '';
+    const decimals = parseInt(statEl.dataset.decimals, 10) || 0;
+    const numEl    = statEl.querySelector('.fyr-stat__number');
+
+    if (!numEl) { onComplete && onComplete(); return; }
+
+    if (REDUCED) {
+      numEl.textContent = buildDisplay(prefix, formatNumber(target, decimals), suffix);
+      onComplete && onComplete();
+      return;
+    }
+
+    let start = null;
+
+    function tick(ts) {
+      if (!start) start = ts;
+      const elapsed  = ts - start;
+      const progress = Math.min(elapsed / COUNT_DURATION, 1);
+      const eased    = easeOutCubic(progress);
+      const current  = target * eased;
+
+      numEl.textContent = buildDisplay(prefix, formatNumber(current, decimals), suffix);
+
+      if (progress < 1) {
+        requestAnimationFrame(tick);
+      } else {
+        numEl.textContent = buildDisplay(prefix, formatNumber(target, decimals), suffix);
+        onComplete && onComplete();
+      }
+    }
+
+    requestAnimationFrame(tick);
+  }
+
+  // ── Animate all stats in a section ─────────────────────────
+  function animateSection(section) {
+    const stats = section.querySelectorAll('[data-value]');
+
+    stats.forEach((statEl) => {
+      const labelWrap = statEl.closest('.fyr-item')
+        ? statEl.closest('.fyr-item').querySelector('.fyr-label-wrap')
+        : null;
+
+      if (REDUCED) {
+        countUp(statEl, null);
+        if (labelWrap) labelWrap.classList.add('is-visible');
+        return;
+      }
+
+      countUp(statEl, () => {
+        if (labelWrap) labelWrap.classList.add('is-visible');
+      });
+    });
+  }
+
+  // ── Pager — strictly 4 per view on desktop ──────────────────
+  function getPerPage() {
+    const w = window.innerWidth;
+    if (w >= 1025) return 4;  // STRICT: never more than 4 on desktop
+    if (w >= 768)  return 2;
+    return 1;
+  }
+
+  function buildPager(pagerEl) {
+    const trackEl = pagerEl.querySelector('[data-fyr-track]');
+    const dotsEl  = pagerEl.querySelector('[data-fyr-dots]');
+    const items   = Array.from(trackEl.querySelectorAll('[data-fyr-item]'));
+
+    if (!items.length) return;
+
+    let perPage     = getPerPage();
+    let currentPage = 0;
+    let pages       = [];
+    let dotBtns     = [];
+
+    function buildPages() {
+      perPage = getPerPage();
+      pages   = [];
+      for (let i = 0; i < items.length; i += perPage) {
+        pages.push(items.slice(i, i + perPage));
+      }
+    }
+
+    function needsPager() {
+      return pages.length > 1;
+    }
+
+    function renderDots() {
+      dotsEl.innerHTML = '';
+      dotBtns = [];
+
+      if (!needsPager()) return;
+
+      pages.forEach((_, idx) => {
+        const btn = document.createElement('button');
+        btn.className = 'fyr-dot';
+        btn.setAttribute('type', 'button');
+        btn.setAttribute('aria-label', `Page ${idx + 1} of ${pages.length}`);
+        btn.setAttribute('aria-current', idx === currentPage ? 'true' : 'false');
+        btn.addEventListener('click', () => goTo(idx));
+        btn.addEventListener('keydown', (e) => {
+          if (e.key === 'ArrowLeft')  goTo(Math.max(0, currentPage - 1));
+          if (e.key === 'ArrowRight') goTo(Math.min(pages.length - 1, currentPage + 1));
+        });
+        dotsEl.appendChild(btn);
+        dotBtns.push(btn);
+      });
+    }
+
+    function updateDots() {
+      dotBtns.forEach((btn, idx) => {
+        btn.setAttribute('aria-current', idx === currentPage ? 'true' : 'false');
+      });
+    }
+
+    function applyLayout() {
+      if (needsPager()) {
+        pagerEl.setAttribute('data-pager-active', '');
+
+        // Enforce strict per-page width on every item
+        items.forEach(item => {
+          item.style.flex = `0 0 ${100 / perPage}%`;
+        });
+
+        const offset = currentPage * perPage * (100 / perPage);
+        trackEl.style.transform = `translateX(-${offset}%)`;
+
+      } else {
+        pagerEl.removeAttribute('data-pager-active');
+        items.forEach(item => { item.style.flex = ''; });
+        trackEl.style.transform = '';
+      }
+    }
+
+    function goTo(page, instant) {
+      currentPage = Math.max(0, Math.min(pages.length - 1, page));
+      updateDots();
+
+      if (REDUCED || instant) {
+        trackEl.setAttribute('data-no-transition', '');
+      } else {
+        trackEl.removeAttribute('data-no-transition');
+      }
+
+      const offset = currentPage * perPage * (100 / perPage);
+      trackEl.style.transform = `translateX(-${offset}%)`;
+    }
+
+    function init() {
+      buildPages();
+      currentPage = 0;
+      applyLayout();
+      renderDots();
+    }
+
+    // ── Resize ───────────────────────────────────────────────
+    let resizeTimer;
+    window.addEventListener('resize', () => {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => {
+        const newPer = getPerPage();
+        if (newPer === perPage) return;
+        buildPages();
+        currentPage = 0;
+        applyLayout();
+        renderDots();
+      }, 200);
+    });
+
+    init();
+  }
+
+  // ── IntersectionObserver — run once ─────────────────────────
+  function observeSection(section) {
+    if (REDUCED) {
+      animateSection(section);
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach(entry => {
+          if (entry.isIntersecting) {
+            animateSection(section);
+            observer.unobserve(section);
+          }
+        });
+      },
+      { threshold: 0.35 }
+    );
+
+    observer.observe(section);
+  }
+
+  // ── Boot ─────────────────────────────────────────────────────
+  function init() {
+    document.querySelectorAll('[data-fyr-pager]').forEach(pagerEl => {
+      buildPager(pagerEl);
+    });
+
+    document.querySelectorAll('.fyr-section').forEach(section => {
+      observeSection(section);
+    });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+
+})();

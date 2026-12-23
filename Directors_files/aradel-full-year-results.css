@@ -1,0 +1,268 @@
+/* =============================================================
+   Full Year Results — Module 16
+   Prefix: .fyr-
+   ============================================================= */
+
+/* ── Section wrapper ────────────────────────────────────────── */
+.fyr-section {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.fyr-inner {
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 0 112px 96px;
+  box-sizing: border-box;
+}
+
+/* ── Header row: kicker left, action right ──────────────────── */
+.fyr-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 40px;
+  gap: 16px;
+}
+
+/* ── Red kicker ─────────────────────────────────────────────── */
+.fyr-kicker {
+  color: #C1000F;
+  font-family: var(--ads-font, 'Nunito Sans', sans-serif);
+  font-size: 15px;
+  font-style: normal;
+  font-weight: 700;
+  line-height: 16px;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+  margin: 0;
+}
+
+/* ── Action button wrapper ──────────────────────────────────── */
+.fyr-header__action {
+  flex-shrink: 0;
+}
+
+/* ── Pager container ────────────────────────────────────────── */
+.fyr-pager {
+  position: relative;
+  overflow: hidden;
+}
+
+/* ── Track ──────────────────────────────────────────────────── */
+.fyr-track {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0;
+}
+
+/* When pager is active, track becomes a flex slider */
+.fyr-pager[data-pager-active] .fyr-track {
+  display: flex;
+  transition: transform 360ms cubic-bezier(0.2, 0.9, 0.2, 1);
+  will-change: transform;
+}
+
+.fyr-pager[data-pager-active] .fyr-track[data-no-transition] {
+  transition: none;
+}
+
+/* Desktop: always strictly 4 items per view */
+.fyr-pager[data-pager-active] .fyr-item {
+  flex: 0 0 25%;
+  box-sizing: border-box;
+}
+
+/* ── Individual stat item ───────────────────────────────────── */
+.fyr-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0;
+  padding: 32px 16px;
+  text-align: center;
+  border-right: 1px solid rgba(1, 47, 57, 0.15);
+  box-sizing: border-box;
+}
+
+.fyr-item:last-child {
+  border-right: none;
+}
+
+/* ── Big number ─────────────────────────────────────────────── */
+.fyr-stat {
+  display: block;
+}
+
+.fyr-stat__number {
+  display: block;
+  font-family: var(--ads-font, 'Nunito Sans', sans-serif);
+  font-size: 40px;
+  font-style: normal;
+  font-weight: 700;
+  line-height: 40px;
+  letter-spacing: -0.02em;
+  color: #012F39;
+  text-align: center;
+}
+
+/* ── Label ──────────────────────────────────────────────────── */
+.fyr-label-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  margin-top: 6px;
+
+  /* Hidden until count-up finishes */
+  opacity: 0;
+  transform: translateY(6px);
+  transition: opacity 400ms ease 100ms, transform 400ms ease 100ms;
+}
+
+.fyr-label-wrap.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.fyr-label {
+  font-family: var(--ads-font, 'Nunito Sans', sans-serif);
+  font-size: 16px;
+  font-style: normal;
+  font-weight: 600;
+  line-height: 22px;
+  letter-spacing: -0.01em;
+  color: #012F39;
+  text-align: center;
+  margin: 0;
+}
+
+.fyr-help {
+  font-family: var(--ads-font, 'Nunito Sans', sans-serif);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 18px;
+  letter-spacing: -0.01em;
+  color: rgba(1, 47, 57, 0.6);
+  text-align: center;
+  margin: 0;
+}
+
+/* ── Dots pagination ────────────────────────────────────────── */
+.fyr-dots {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  margin-top: 32px;
+  min-height: 20px;
+}
+
+.fyr-dots:empty {
+  display: none;
+}
+
+.fyr-dot {
+  display: block;
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  border: 1.5px solid #B0BFC2;
+  background: transparent;
+  cursor: pointer;
+  padding: 0;
+  transition: background 200ms ease, border-color 200ms ease, transform 200ms ease;
+  flex-shrink: 0;
+}
+
+.fyr-dot[aria-current="true"] {
+  background: #B0BFC2;
+  border-color: #B0BFC2;
+  transform: scale(1.3);
+}
+
+.fyr-dot:hover {
+  border-color: #012F39;
+}
+
+.fyr-dot:focus-visible {
+  outline: 2px solid rgba(193, 0, 15, 0.35);
+  outline-offset: 3px;
+}
+
+/* ── Reduced motion ─────────────────────────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  .fyr-label-wrap {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+  .fyr-pager[data-pager-active] .fyr-track {
+    transition: none;
+  }
+  .fyr-dot {
+    transition: none;
+  }
+}
+
+/* ── Tablet ─────────────────────────────────────────────────── */
+@media (max-width: 1024px) {
+  .fyr-inner {
+    padding: 0 64px 72px;
+  }
+
+  .fyr-track {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  /* In tablet pager mode: 2 per view */
+  .fyr-pager[data-pager-active] .fyr-item {
+    flex: 0 0 50%;
+  }
+
+  /* Reset borders on re-wrapped grid rows */
+  .fyr-item:nth-child(2n) {
+    border-right: none;
+  }
+}
+
+/* ── Mobile ─────────────────────────────────────────────────── */
+@media (max-width: 767px) {
+  .fyr-inner {
+    padding: 0 24px 48px;
+  }
+
+  .fyr-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+    margin-bottom: 28px;
+  }
+
+  .fyr-track {
+    grid-template-columns: 1fr;
+  }
+
+  /* Mobile pager: 1 per view */
+  .fyr-pager[data-pager-active] .fyr-item {
+    flex: 0 0 100%;
+  }
+
+  .fyr-item {
+    border-right: none;
+    border-bottom: 1px solid rgba(1, 47, 57, 0.15);
+  }
+
+  .fyr-item:last-child {
+    border-bottom: none;
+  }
+
+  .fyr-stat__number {
+    font-size: 32px;
+    line-height: 34px;
+  }
+
+  .fyr-label {
+    line-height: 22px;
+  }
+}
