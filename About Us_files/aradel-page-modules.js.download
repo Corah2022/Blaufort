@@ -1,0 +1,259 @@
+/**
+ * Aradel Page Modules — aradel-page-modules.js
+ *
+ * Three independent systems:
+ *
+ *   1. Motion preference system
+ *      Reads prefers-reduced-motion and localStorage.
+ *      Manages body.ar-motion-off class.
+ *      Must run first so other systems can read state.
+ *
+ *   2. Module reveal animation  (.ar-pm-reveal)
+ *      Fade-in + slight upward easing via IntersectionObserver.
+ *      Disabled when motion is off.
+ *
+ *   3. Ornament scroll-progress controller  (.ar-pm-ornament)
+ *      Reads each ornament's host section scroll position relative
+ *      to the viewport. Drives a progress value (0 → 1) where:
+ *        0 = section fully below viewport (gathering)
+ *        1 = section fully in viewport (assembled)
+ *      The progress value controls transform (translate) and opacity
+ *      via requestAnimationFrame for smooth, scrubbable animation.
+ *
+ *      The effect:
+ *        - As section enters from below: ornament slides in from edge + fades in
+ *        - Once fully in view: ornament is at rest (assembled)
+ *        - As section scrolls out above: ornament slides back out + fades out
+ *        - Pausing mid-scroll: animation pauses at exact progress
+ *        - Scrolling back: animation reverses smoothly
+ *
+ *      Disabled when motion is off — ornament renders static at rest position.
+ *
+ * Location: /wp-content/mu-plugins/aradel-page-modules/assets/aradel-page-modules.js
+ */
+
+/* =============================================================
+   1a. LEGIBILITY SETTINGS — ORNAMENT VISIBILITY TOGGLE
+   "Legibility settings" button hides/shows all ornaments site-wide.
+   body.ar-ornaments-off -> CSS sets display:none on all .ar-pm-ornament.
+   Preference persisted in localStorage.
+   ============================================================= */
+
+( function () {
+	'use strict';
+
+	var ORNAMENTS_KEY   = 'ar-ornaments-off';
+	var ORNAMENTS_CLASS = 'ar-ornaments-off';
+	var TOGGLE_CLASS    = 'ar-motion-toggle';
+
+	function isOrnamentsOff() {
+		try {
+			var stored = localStorage.getItem( ORNAMENTS_KEY );
+			if ( stored === '1' ) return true;
+			if ( stored === '0' ) return false;
+		} catch ( e ) {}
+		return false;
+	}
+
+	function applyOrnamentsState( isOff ) {
+		if ( isOff ) {
+			document.body.classList.add( ORNAMENTS_CLASS );
+		} else {
+			document.body.classList.remove( ORNAMENTS_CLASS );
+		}
+		var buttons = document.querySelectorAll( '.' + TOGGLE_CLASS );
+		buttons.forEach( function ( btn ) {
+			btn.setAttribute( 'aria-pressed', isOff ? 'true' : 'false' );
+		} );
+	}
+
+	function toggleOrnaments() {
+		var currentlyOff = document.body.classList.contains( ORNAMENTS_CLASS );
+		var newState = ! currentlyOff;
+		try { localStorage.setItem( ORNAMENTS_KEY, newState ? '1' : '0' ); } catch ( e ) {}
+		applyOrnamentsState( newState );
+	}
+
+	// Apply before paint to avoid flash
+	applyOrnamentsState( isOrnamentsOff() );
+
+	function wireToggles() {
+		var buttons = document.querySelectorAll( '.' + TOGGLE_CLASS );
+		buttons.forEach( function ( btn ) {
+			btn.addEventListener( 'click', toggleOrnaments );
+		} );
+	}
+
+	if ( document.readyState === 'loading' ) {
+		document.addEventListener( 'DOMContentLoaded', wireToggles );
+	} else {
+		wireToggles();
+	}
+
+} )();
+
+
+/* =============================================================
+   1b. MOTION PREFERENCE — REVEAL ANIMATIONS
+   Respects prefers-reduced-motion. body.ar-motion-off disables
+   reveal animations. Independent of ornament visibility.
+   ============================================================= */
+
+( function () {
+	'use strict';
+
+	function applyMotionState( isOff ) {
+		if ( isOff ) {
+			document.body.classList.add( 'ar-motion-off' );
+		} else {
+			document.body.classList.remove( 'ar-motion-off' );
+		}
+	}
+
+	applyMotionState(
+		window.matchMedia && window.matchMedia( '(prefers-reduced-motion: reduce)' ).matches
+	);
+
+} )();
+
+
+/* =============================================================
+   2. MODULE REVEAL ANIMATION
+   ============================================================= */
+
+( function () {
+	'use strict';
+
+	function initReveal() {
+		var motionOff = document.body.classList.contains( 'ar-motion-off' );
+
+		// ── Section-level fade (.ar-pm-reveal) ───────────────────────────────
+		var sections = document.querySelectorAll( '.ar-pm-reveal' );
+		if ( sections.length ) {
+			if ( motionOff ) {
+				sections.forEach( function ( el ) { el.classList.add( 'is-visible' ); } );
+			} else {
+				var sectionObs = new IntersectionObserver( function ( entries, obs ) {
+					entries.forEach( function ( entry ) {
+						if ( entry.isIntersecting ) {
+							entry.target.classList.add( 'is-visible' );
+							obs.unobserve( entry.target );
+						}
+					} );
+				}, { threshold: 0.08, rootMargin: '0px 0px -32px 0px' } );
+				sections.forEach( function ( el ) { sectionObs.observe( el ); } );
+			}
+		}
+
+		// ── Staggered group (.ar-pm-reveal-group → items cascade in) ─────────
+		var groups = document.querySelectorAll( '.ar-pm-reveal-group' );
+		if ( groups.length ) {
+			if ( motionOff ) {
+				groups.forEach( function ( el ) { el.classList.add( 'is-visible' ); } );
+			} else {
+				var groupObs = new IntersectionObserver( function ( entries, obs ) {
+					entries.forEach( function ( entry ) {
+						if ( entry.isIntersecting ) {
+							entry.target.classList.add( 'is-visible' );
+							obs.unobserve( entry.target );
+						}
+					} );
+				}, { threshold: 0.06, rootMargin: '0px 0px -24px 0px' } );
+				groups.forEach( function ( el ) { groupObs.observe( el ); } );
+			}
+		}
+	}
+
+	if ( document.readyState === 'loading' ) {
+		document.addEventListener( 'DOMContentLoaded', initReveal );
+	} else {
+		initReveal();
+	}
+
+} )();
+
+
+/* =============================================================
+   3. ORNAMENT CONTROLLER
+   IntersectionObserver: section enters → assembled, leaves → dispersed.
+   CSS transition handles smooth animation.
+   Works correctly for multiple ornaments in same section.
+   ============================================================= */
+
+( function () {
+	'use strict';
+
+	var ASSEMBLED = 'is-ornament-assembled';
+	var DISPERSED = 'is-ornament-dispersed';
+
+	function initOrnaments() {
+
+		var ornaments = document.querySelectorAll( '.ar-pm-ornament' );
+		if ( ! ornaments.length ) return;
+
+		// ── Section escape for standalone ornaments ──────────────────────────
+		ornaments.forEach( function ( el ) {
+			if ( ! el.classList.contains( 'ar-pm-ornament--standalone' ) ) return;
+			var target = el.parentElement;
+			while ( target && target !== document.body ) {
+				if ( target.tagName === 'SECTION' || target.classList.contains( 'ar-pm-ornament-host' ) ) {
+					break;
+				}
+				target = target.parentElement;
+			}
+			if ( target && target !== document.body && target !== el.parentElement ) {
+				target.appendChild( el );
+			}
+		} );
+
+		// ── Apply colour + mark ready ─────────────────────────────────────────
+		ornaments.forEach( function ( el ) {
+			var colour = el.getAttribute( 'data-ornament-colour' );
+			if ( colour ) el.style.color = colour;
+			el.classList.add( 'is-ornament-ready' );
+			// Start all dispersed
+			el.classList.add( DISPERSED );
+		} );
+
+		if ( document.body.classList.contains( 'ar-motion-off' ) ) {
+			// Reduced motion — assemble all immediately, no animation
+			ornaments.forEach( function ( el ) {
+				el.classList.remove( DISPERSED );
+				el.classList.add( ASSEMBLED );
+			} );
+			return;
+		}
+
+		// ── Observe each ornament individually ──────────────────────────────
+		// Each ornament assembles when IT enters the viewport and disperses
+		// when IT leaves. This means multiple ornaments in the same section
+		// each animate at the right moment as you scroll to them — even if
+		// some are already partially in view on page load.
+		var observer = new IntersectionObserver( function ( entries ) {
+			entries.forEach( function ( entry ) {
+				var el = entry.target;
+				if ( entry.isIntersecting ) {
+					el.classList.remove( DISPERSED );
+					el.classList.add( ASSEMBLED );
+				} else {
+					el.classList.remove( ASSEMBLED );
+					el.classList.add( DISPERSED );
+				}
+			} );
+		}, {
+			threshold: 0.1,
+			rootMargin: '0px 0px -80px 0px',
+		} );
+
+		ornaments.forEach( function ( el ) {
+			observer.observe( el );
+		} );
+	}
+
+	if ( document.readyState === 'loading' ) {
+		document.addEventListener( 'DOMContentLoaded', initOrnaments );
+	} else {
+		initOrnaments();
+	}
+
+} )();

@@ -1,0 +1,603 @@
+/**
+ * Aradel News Filter + Splide Segmented Progress
+ * File: /wp-content/mu-plugins/aradel-news-filter.js
+ *
+ * CHANGELOG v1.3
+ *   - Filter options auto-trigger fetchNews on click (no submit needed).
+ *   - Tab switch resets state.content_type, state.tag, state.keyword + full UI reset.
+ *   - Tab switch shows/hides contextual content type options by data-group.
+ *   - Staggered card ease-in animation on grid replace and append.
+ *   - Reset Filters button wired up with full state + UI reset.
+ *   - toggleResetBtn() helper shows/hides Reset button when filters are active.
+ *
+ * Handles:
+ *  - Tab switching (preset filters)
+ *  - Content Type + Tag dropdown filters
+ *  - AJAX query + grid replace / append
+ *  - Load more
+ *  - URL pushState (bookmarkable/shareable)
+ *  - Splide init + segmented progress track
+ */
+
+(function ($) {
+  'use strict';
+
+  /* ── State ── */
+  const state = {
+    tab:          'latest',
+    content_type: '',
+    tag:          '',
+    keyword:      '',
+    page:         1,
+    per_page:     parseInt(arNews.perPage, 10) || 9,
+    loading:      false,
+  };
+
+  /* ─────────────────────────────────────────────
+     HELPERS
+  ───────────────────────────────────────────── */
+
+  function readURL() {
+    const p = new URLSearchParams(window.location.search);
+    if (p.get('tab'))          state.tab          = p.get('tab');
+    if (p.get('content_type')) state.content_type = p.get('content_type');
+    if (p.get('tag'))          state.tag          = p.get('tag');
+  }
+
+  function pushURL() {
+    const p = new URLSearchParams();
+    if (state.tab && state.tab !== 'latest') p.set('tab', state.tab);
+    if (state.content_type) p.set('content_type', state.content_type);
+    if (state.tag)          p.set('tag', state.tag);
+    if (state.keyword)      p.set('keyword', state.keyword);
+    const qs = p.toString() ? '?' + p.toString() : window.location.pathname;
+    window.history.pushState(state, '', qs || window.location.pathname);
+  }
+
+  /**
+   * Show Reset Filters button only when at least one filter is active.
+   */
+  function toggleResetBtn() {
+    const hasFilter = state.content_type || state.tag || state.keyword;
+    const $btn = $('.ar-news-filter-reset');
+    if (hasFilter) {
+      $btn.removeAttr('hidden');
+    } else {
+      $btn.attr('hidden', true);
+    }
+  }
+
+  /**
+   * Fully reset all filter state and UI to defaults.
+   * Does NOT fetch — caller decides whether to fetch after.
+   */
+  function resetFilters() {
+    state.content_type = '';
+    state.tag          = '';
+    state.keyword      = '';
+
+    // Clear search input
+    $('.ar-news-filter-search').val('');
+
+    // Keep the responsive control surface in the same reset state.
+    $('#ar-news-mobile-ct, #ar-news-mobile-tag').val('');
+
+    // Reset dropdown option active states
+    $('.ar-news-filter-option').removeClass('is-active').attr('aria-selected', 'false');
+    $('[data-type="content_type"][data-value=""]').addClass('is-active').attr('aria-selected', 'true');
+    $('[data-type="tag"][data-value=""]').addClass('is-active').attr('aria-selected', 'true');
+
+    // Reset button labels
+    const $ctTxt  = $('[data-filter="content_type"]').find('.ar-news-filter-btn-text');
+    $ctTxt.text($ctTxt.attr('data-default') || 'Content Type');
+
+    const $tagTxt = $('[data-filter="tag"]').find('.ar-news-filter-btn-text');
+    $tagTxt.text($tagTxt.attr('data-default') || 'Tag');
+
+    // Hide reset button
+    toggleResetBtn();
+  }
+
+  /**
+   * Show/hide content type options based on current tab.
+   * - 'latest' → show all groups and all options
+   * - specific tab → show only matching group header + options; hide others
+   * 'All Types' is always visible.
+   */
+  function syncContentTypeVisibility() {
+    const tab = state.tab;
+
+    // All group headers — use explicit display value, never jQuery .toggle()
+    // .toggle() uses an internal display cache that can invert after the
+    // dropdown is hidden (opacity:0 / pointer-events:none), causing it to
+    // hide elements on the next "show" call. Explicit .css() is deterministic.
+    $('.ar-news-filter-group-label').each(function () {
+      const groupTab = $(this).data('tab-group');
+      const show = tab === 'latest' || tab === groupTab;
+      $(this).css('display', show ? '' : 'none');
+    });
+
+    // All options (skip All Types which has data-value="")
+    $('[data-type="content_type"][data-value!=""]').each(function () {
+      const group = $(this).data('group') || '';
+      // Show if: latest (show all), or group matches current tab,
+      // or option belongs to no group (ungrouped terms always show)
+      const show = tab === 'latest' || group === '' || group === tab;
+      $(this).css('display', show ? '' : 'none');
+    });
+  }
+
+  /* ─────────────────────────────────────────────
+     CARD ANIMATION
+     Staggers .ar-card--news elements in the grid.
+     `startIndex` = how many cards were already in
+     the grid before this batch (0 for replace, N for append).
+  ───────────────────────────────────────────── */
+  function animateCards($grid, startIndex) {
+    const $cards = $grid.find('.ar-card--news');
+    $cards.each(function (i) {
+      if (i < startIndex) return; // skip existing cards on append
+      const $card = $(this);
+      const delay = (i - startIndex) * 60; // 60ms stagger
+      $card.css({
+        opacity: 0,
+        transform: 'translateY(24px)',
+        transition: 'none',
+      });
+      // Use rAF + timeout to ensure browser has painted the initial state
+      requestAnimationFrame(function () {
+        setTimeout(function () {
+          $card.css({
+            opacity: '',
+            transform: '',
+            transition: 'opacity 0.42s cubic-bezier(0.22, 1, 0.36, 1) ' + delay + 'ms, ' +
+                        'transform 0.42s cubic-bezier(0.22, 1, 0.36, 1) ' + delay + 'ms',
+          });
+          // Clean up inline transition after animation completes
+          setTimeout(function () {
+            $card.css('transition', '');
+          }, 420 + delay + 100);
+        }, 10);
+      });
+    });
+  }
+
+  /* ─────────────────────────────────────────────
+     AJAX FETCH
+  ───────────────────────────────────────────── */
+
+  function fetchNews(append) {
+    if (state.loading) return;
+    state.loading = true;
+
+    const $grid     = $('.ar-news-grid');
+    const $loadWrap = $('#ar-news-loadmore-wrap');
+
+    // Count existing cards before any DOM change (needed for append stagger)
+    const existingCount = append ? $grid.find('.ar-card--news').length : 0;
+
+    if (!append) {
+      $grid.addClass('is-loading');
+    } else {
+      $loadWrap.addClass('is-loading');
+    }
+
+    $.post(arNews.ajaxUrl, {
+      action:       'ar_news_filter',
+      nonce:        arNews.nonce,
+      tab:          state.tab,
+      content_type: state.content_type,
+      tag:          state.tag,
+      keyword:      state.keyword,
+      page:         state.page,
+      per_page:     state.per_page,
+    }, function (res) {
+
+      state.loading = false;
+      $grid.removeClass('is-loading');
+
+      if (!res.success) return;
+
+      const d = res.data;
+
+      if (append) {
+        $grid.append(d.html);
+        animateCards($grid, existingCount);
+      } else {
+        $grid.html(d.html || '<p class="ar-news-empty">No results found.</p>');
+        animateCards($grid, 0);
+        // Scroll to grid top (smooth) minus a small offset
+        const top = $grid[0].getBoundingClientRect().top + window.pageYOffset - 120;
+        window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+      }
+
+      // Load more visibility
+      if (d.has_more) {
+        $loadWrap.removeClass('is-loading').show();
+        // Advance internal page tracker — wrap has no data-page attr in new markup
+        state.page = d.page;
+      } else {
+        $loadWrap.hide();
+      }
+
+      // Update grid data attrs
+      $grid.data('total', d.found);
+      $grid.data('loaded', append ? parseInt($grid.data('loaded'), 10) + d.loaded : d.loaded);
+
+    }).fail(function () {
+      state.loading = false;
+      $grid.removeClass('is-loading');
+      $loadWrap.removeClass('is-loading');
+    });
+  }
+
+  /* ─────────────────────────────────────────────
+     TABS
+  ───────────────────────────────────────────── */
+
+  function initTabs() {
+    const $archive = $('.ar-news-archive');
+    if (!$archive.length) return;
+
+    $(document).on('click', '.ar-news-tab', function (e) {
+      e.stopPropagation(); // prevent bubbling to document close-dropdown handler
+      const tab = $(this).data('tab');
+      if (tab === state.tab) return;
+
+      state.tab  = tab;
+      state.page = 1;
+
+      // Reset filters fully — clear state, UI, and URL params
+      resetFilters();
+      pushURL();
+
+      // UI: update both desktop and mobile tab controls
+      syncTabUI();
+
+      // Show/hide contextual content type options for new tab
+      syncContentTypeVisibility();
+
+      fetchNews(false);
+    });
+  }
+
+  /* ─────────────────────────────────────────────
+     FILTER DROPDOWNS
+  ───────────────────────────────────────────── */
+
+  function initFilters() {
+    if (!$('.ar-news-filters').length) return;
+
+    // ── Close all dropdowns helper ──
+    function closeAllDropdowns() {
+      $('.ar-news-filter-dropdown').removeClass('is-open');
+      $('.ar-news-filter-btn').attr('aria-expanded', 'false');
+    }
+
+    // Toggle dropdown open/close
+    $(document).on('click', '.ar-news-filter-btn', function (e) {
+      // stopImmediatePropagation — not stopPropagation.
+      // Both handlers live on `document`. stopPropagation only stops upward
+      // bubbling (pointless here since document is the top). It does NOT
+      // prevent sibling handlers on the same element from firing.
+      // The outside-click handler (also on document) would fire on the SAME
+      // event and immediately call closeAllDropdowns() — opening and closing
+      // the dropdown in one JS tick with no repaint between them, making the
+      // button appear dead after the first use. stopImmediatePropagation
+      // cancels all remaining handlers on document for this event.
+      e.stopImmediatePropagation();
+      const type   = $(this).data('filter');
+      const $menu  = $('[data-dropdown="' + type + '"]');
+      const isOpen = $menu.hasClass('is-open');
+      closeAllDropdowns();
+      if (!isOpen) {
+        $menu.addClass('is-open');
+        $(this).attr('aria-expanded', 'true');
+      }
+    });
+
+    // Close on outside click
+    $(document).on('click', function () {
+      closeAllDropdowns();
+    });
+
+    // Select a filter option — auto-triggers fetch immediately
+    $(document).on('click', '.ar-news-filter-option', function (e) {
+      e.stopImmediatePropagation(); // same reason as filter-btn — prevent outside-close handler
+      const type  = $(this).data('type');
+      const value = $(this).data('value');
+
+      if (type === 'content_type') state.content_type = value;
+      if (type === 'tag')          state.tag          = value;
+
+      // Update active state scoped to this dropdown only
+      $('[data-type="' + type + '"]').removeClass('is-active').attr('aria-selected', 'false');
+      $(this).addClass('is-active').attr('aria-selected', 'true');
+
+      // Update button label
+      const $btn = $('[data-filter="' + type + '"]');
+      const $txt = $btn.find('.ar-news-filter-btn-text');
+      const defaultLabel = $txt.attr('data-default') || (type === 'content_type' ? 'Content Type' : 'Tag');
+      $txt.text(value ? $(this).text() : defaultLabel);
+
+      // Keep the mobile select for this filter in sync.
+      $(type === 'content_type' ? '#ar-news-mobile-ct' : '#ar-news-mobile-tag').val(value);
+
+      closeAllDropdowns();
+
+      // Show/hide reset button
+      toggleResetBtn();
+
+      // Auto-fire fetch — no submit click needed
+      state.page = 1;
+      pushURL();
+      fetchNews(false);
+    });
+
+    // Show results — reads keyword input and fetches
+    $(document).on('click', '.ar-news-filter-submit', function () {
+      state.keyword = $.trim($('.ar-news-filter-search').val()).toLowerCase();
+      state.page    = 1;
+      toggleResetBtn();
+      pushURL();
+      fetchNews(false);
+    });
+
+    // Enter key on keyword input triggers Show Results
+    $(document).on('keydown', '.ar-news-filter-search', function (e) {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        $('.ar-news-filter-submit').trigger('click');
+      }
+    });
+
+    // Reset Filters button
+    $(document).on('click', '.ar-news-filter-reset', function () {
+      state.page = 1;
+      resetFilters();
+      pushURL();
+      fetchNews(false);
+    });
+  }
+
+  /* ─────────────────────────────────────────────
+     MOBILE FILTERS
+     Delegate to the existing tab/filter handlers so
+     both responsive control surfaces share one state.
+  ───────────────────────────────────────────── */
+
+  function initMobileFilters() {
+    $(document).on('change', '#ar-news-mobile-tab', function () {
+      $('.ar-news-tab[data-tab="' + $(this).val() + '"]').trigger('click');
+    });
+
+    $(document).on('change', '#ar-news-mobile-ct, #ar-news-mobile-tag', function () {
+      const type = this.id === 'ar-news-mobile-ct' ? 'content_type' : 'tag';
+      $('.ar-news-filter-option[data-type="' + type + '"][data-value="' + $(this).val() + '"]')
+        .first()
+        .trigger('click');
+    });
+  }
+
+  /* ─────────────────────────────────────────────
+     LOAD MORE
+  ───────────────────────────────────────────── */
+
+  function initLoadMore() {
+    // The wrap contains a real [ar_action] <a> element.
+    // Clicks on the <a> or its children bubble up to the wrap.
+    // e.preventDefault() stops the href="#" scroll jump.
+    $(document).on('click', '#ar-news-loadmore-wrap .ar-news-loadmore__action', function (e) {
+      e.preventDefault();
+      const $wrap = $('#ar-news-loadmore-wrap');
+      if ($wrap.hasClass('is-loading')) return;
+      state.page = state.page + 1;
+      fetchNews(true);
+    });
+  }
+
+  /* ─────────────────────────────────────────────
+     SPLIDE + SEGMENTED PROGRESS
+  ───────────────────────────────────────────── */
+
+  function initSliders() {
+    document.querySelectorAll('.ar-news-splide').forEach(function (el) {
+      const sliderId    = el.id;
+      const autoplay    = el.dataset.autoplay !== 'false';
+      const interval    = parseInt(el.dataset.interval, 10) || 5000;
+      const $progressEl = document.getElementById(sliderId + '-progress');
+
+      if (typeof Splide === 'undefined') {
+        console.warn('Aradel: Splide not loaded');
+        return;
+      }
+
+      const splide = new Splide(el, {
+        type:        'loop',
+        perPage:     3,
+        perMove:     1,
+        gap:         '24px',
+        arrows:      false,
+        pagination:  false,
+        autoplay:    autoplay,
+        interval:    interval,
+        pauseOnHover: true,
+        breakpoints: {
+          1024: { perPage: 2 },
+          640:  { perPage: 1, focus: 'center', padding: { right: '8%' } },
+        },
+      });
+
+      /* ── Build segmented track ── */
+      function buildProgress() {
+        if (!$progressEl) return;
+        const count = splide.length;
+        $progressEl.innerHTML = '';
+
+        for (let i = 0; i < count; i++) {
+          const seg  = document.createElement('div');
+          seg.className = 'ar-news-progress__seg';
+          seg.dataset.index = i;
+
+          const fill = document.createElement('div');
+          fill.className = 'ar-news-progress__fill';
+          seg.appendChild(fill);
+
+          // Click to jump
+          seg.addEventListener('click', function () {
+            splide.go(i);
+          });
+
+          $progressEl.appendChild(seg);
+        }
+        updateProgress(splide.index);
+      }
+
+      function updateProgress(index) {
+        if (!$progressEl) return;
+        const segs = $progressEl.querySelectorAll('.ar-news-progress__seg');
+
+        segs.forEach(function (seg, i) {
+          seg.classList.remove('is-active', 'is-past', 'is-autoplay');
+          seg.style.removeProperty('--seg-duration');
+
+          const fill = seg.querySelector('.ar-news-progress__fill');
+          if (i < index) {
+            seg.classList.add('is-past');
+            if (fill) fill.style.width = '100%';
+          } else if (i === index) {
+            seg.classList.add('is-active');
+            if (fill) fill.style.width = '100%';
+
+            if (autoplay) {
+              seg.classList.add('is-autoplay');
+              seg.style.setProperty('--seg-duration', interval + 'ms');
+              if (fill) {
+                fill.style.width = '';
+                void fill.offsetWidth; // force reflow to restart animation
+              }
+            }
+          } else {
+            if (fill) fill.style.width = '0%';
+          }
+        });
+      }
+
+      splide.on('ready', buildProgress);
+      splide.on('move',  function (newIndex) { updateProgress(newIndex); });
+
+      // Pause on hover resets animation
+      splide.on('autoplay:pause', function () {
+        if (!$progressEl) return;
+        const activeSeg = $progressEl.querySelector('.ar-news-progress__seg.is-active');
+        if (activeSeg) {
+          activeSeg.classList.remove('is-autoplay');
+          const fill = activeSeg.querySelector('.ar-news-progress__fill');
+          if (fill) {
+            const computed = getComputedStyle(fill).width;
+            fill.style.animation = 'none';
+            fill.style.width = computed;
+          }
+        }
+      });
+
+      splide.on('autoplay:play', function () {
+        if (!$progressEl) return;
+        const activeSeg = $progressEl.querySelector('.ar-news-progress__seg.is-active');
+        if (activeSeg) {
+          activeSeg.classList.add('is-autoplay');
+          activeSeg.style.setProperty('--seg-duration', interval + 'ms');
+          const fill = activeSeg.querySelector('.ar-news-progress__fill');
+          if (fill) {
+            fill.style.animation = '';
+            fill.style.width = '';
+            void fill.offsetWidth; // reflow
+          }
+        }
+      });
+
+      splide.mount();
+    });
+  }
+
+  /* ─────────────────────────────────────────────
+     BROWSER BACK / FORWARD
+  ───────────────────────────────────────────── */
+
+  window.addEventListener('popstate', function (e) {
+    if (e.state) {
+      Object.assign(state, e.state);
+      state.page = 1;
+      syncTabUI();
+      syncFilterUI();
+      syncContentTypeVisibility();
+      toggleResetBtn();
+      fetchNews(false);
+    }
+  });
+
+  function syncTabUI() {
+    $('.ar-news-tab').removeClass('is-active').attr('aria-selected', 'false');
+    $('.ar-news-tab[data-tab="' + state.tab + '"]')
+      .addClass('is-active').attr('aria-selected', 'true');
+    $('#ar-news-mobile-tab').val(state.tab);
+  }
+
+  function syncFilterUI() {
+    // Reset all options to inactive first
+    $('.ar-news-filter-option').removeClass('is-active').attr('aria-selected', 'false');
+
+    // Mark the active content_type option (empty value = All Types)
+    $('[data-type="content_type"][data-value="' + state.content_type + '"]')
+      .addClass('is-active').attr('aria-selected', 'true');
+
+    // Mark the active tag option (empty value = All Tags)
+    $('[data-type="tag"][data-value="' + state.tag + '"]')
+      .addClass('is-active').attr('aria-selected', 'true');
+
+    // Sync content type button label
+    const $ctBtn = $('[data-filter="content_type"]');
+    const $ctTxt = $ctBtn.find('.ar-news-filter-btn-text');
+    if (state.content_type) {
+      const ctLabel = $('[data-type="content_type"][data-value="' + state.content_type + '"]').text();
+      if (ctLabel) $ctTxt.text(ctLabel);
+    } else {
+      $ctTxt.text($ctTxt.attr('data-default') || 'Content Type');
+    }
+
+    // Sync tag button label
+    const $tagBtn = $('[data-filter="tag"]');
+    const $tagTxt = $tagBtn.find('.ar-news-filter-btn-text');
+    if (state.tag) {
+      const tagLabel = $('[data-type="tag"][data-value="' + state.tag + '"]').text();
+      if (tagLabel) $tagTxt.text(tagLabel);
+    } else {
+      $tagTxt.text($tagTxt.attr('data-default') || 'Tag');
+    }
+
+    // Sync keyword input
+    $('.ar-news-filter-search').val(state.keyword || '');
+
+    // Sync responsive selects for initial URL state and history navigation.
+    $('#ar-news-mobile-ct').val(state.content_type);
+    $('#ar-news-mobile-tag').val(state.tag);
+  }
+
+  /* ─────────────────────────────────────────────
+     INIT
+  ───────────────────────────────────────────── */
+
+  $(function () {
+    readURL();
+    syncTabUI();
+    syncFilterUI();
+    syncContentTypeVisibility();
+    toggleResetBtn();
+    initTabs();
+    initFilters();
+    initMobileFilters();
+    initLoadMore();
+    initSliders();
+  });
+
+}(jQuery));

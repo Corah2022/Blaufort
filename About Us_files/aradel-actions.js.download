@@ -1,0 +1,120 @@
+(() => {
+  const prefersReduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (prefersReduced) return;
+
+  const EASE    = 'cubic-bezier(.2,.9,.2,1)';
+  const OUT_DUR = 320;
+  const IN_DUR  = 360;
+  const GAP     = 80;
+
+  const active = new WeakMap();
+
+  function kill(root) {
+    const list = active.get(root);
+    if (!list) return;
+    list.forEach(a => { try { a.cancel(); } catch(e) {} });
+    active.delete(root);
+  }
+
+  function cssVarPx(name, fallback) {
+    const v = parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name));
+    return Number.isFinite(v) ? v : fallback;
+  }
+
+  function getAxis(icon) {
+    return (icon === 'down' || icon === 'download') ? 'y' : 'x';
+  }
+
+  function getDirection(icon) {
+    return icon === 'left' ? -1 : 1;
+  }
+
+  function animateEnter(root) {
+    kill(root);
+
+    const iconWrap = root.querySelector('.ar-action__icon');
+    if (!iconWrap) return;
+
+    const icon  = (root.getAttribute('data-icon') || 'right').toLowerCase();
+    const axis  = getAxis(icon);
+    const dir   = getDirection(icon);
+    const shift = cssVarPx('--ar-action-shift', 14);
+
+    const exitTo   = axis === 'x' ? `translate3d(${dir * shift}px, 0, 0)`  : `translate3d(0, ${dir * shift}px, 0)`;
+    const enterFrom = axis === 'x' ? `translate3d(${-dir * shift}px, 0, 0)` : `translate3d(0, ${-dir * shift}px, 0)`;
+
+    // Phase 1 — exit the current icon
+    const a1 = iconWrap.animate(
+      [
+        { transform: 'translate3d(0,0,0)', opacity: 1 },
+        { transform: exitTo, opacity: 0 }
+      ],
+      { duration: OUT_DUR, easing: EASE, fill: 'forwards' }
+    );
+
+    // Phase 2 — enter fresh icon from opposite side
+    const a2 = iconWrap.animate(
+      [
+        { transform: enterFrom, opacity: 0 },
+        { transform: 'translate3d(0,0,0)', opacity: 1 }
+      ],
+      { duration: IN_DUR, easing: EASE, fill: 'forwards', delay: OUT_DUR + GAP }
+    );
+
+    active.set(root, [a1, a2]);
+  }
+
+  function animateLeave(root) {
+    kill(root); // cancel any in-flight animation cleanly
+
+    const iconWrap = root.querySelector('.ar-action__icon');
+    if (!iconWrap) return;
+
+    // Always snap back from the neutral position — never read mid-flight
+    // computed styles which caused the stutter/glitch on fast mouse-out.
+    const a = iconWrap.animate(
+      [
+        { transform: 'translate3d(0,0,0)', opacity: 1 }
+      ],
+      { duration: 0, fill: 'forwards' }
+    );
+
+    active.set(root, [a]);
+  }
+
+  function getRoot(target) {
+    return target && target.closest ? target.closest('.ar-action') : null;
+  }
+
+  document.addEventListener('pointerover', (e) => {
+    const root = getRoot(e.target);
+    if (!root) return;
+
+    const from = getRoot(e.relatedTarget);
+    if (from === root) return;
+
+    animateEnter(root);
+  });
+
+  document.addEventListener('pointerout', (e) => {
+    const root = getRoot(e.target);
+    if (!root) return;
+
+    const to = getRoot(e.relatedTarget);
+    if (to === root) return;
+
+    animateLeave(root);
+  });
+
+  document.addEventListener('focusin', (e) => {
+    const root = getRoot(e.target);
+    if (!root) return;
+    animateEnter(root);
+  });
+
+  document.addEventListener('focusout', (e) => {
+    const root = getRoot(e.target);
+    if (!root) return;
+    animateLeave(root);
+  });
+})();

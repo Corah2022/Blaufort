@@ -1,0 +1,266 @@
+/**
+ * Aradel — Audio Cast Player
+ * File: /wp-content/mu-plugins/aradel-audio-cast/aradel-audio-cast.js
+ * v1.0
+ *
+ * Drives the custom audio controls on the [ar_audio_cast] page.
+ * All behaviour is self-contained — no jQuery, no external deps.
+ */
+
+(function () {
+    'use strict';
+
+    // ── Bail early if the player isn't on this page ──────────────────
+    const player    = document.getElementById('ar-audio-player');
+    if (!player) return;
+
+    const audio      = document.getElementById('ar-audio-el');
+    const bigPlay    = document.getElementById('ar-big-play');
+    const playBtn    = document.getElementById('ar-play-pause');
+    const muteBtn    = document.getElementById('ar-mute');
+    const speedBtn   = document.getElementById('ar-speed');
+    const fsBtn      = document.getElementById('ar-fullscreen');
+    const progress   = document.getElementById('ar-progress');
+    const fill       = document.getElementById('ar-progress-fill');
+    const thumb      = document.getElementById('ar-progress-thumb');
+    const currentEl  = document.getElementById('ar-current');
+    const durationEl = document.getElementById('ar-duration');
+    const speedLabel = document.getElementById('ar-speed-label');
+
+    // Icon pairs
+    const iconPlay    = playBtn.querySelector('.ar-audio-cast__ctrl-icon--play');
+    const iconPause   = playBtn.querySelector('.ar-audio-cast__ctrl-icon--pause');
+    const iconVolOn   = muteBtn.querySelector('.ar-audio-cast__ctrl-icon--vol-on');
+    const iconVolOff  = muteBtn.querySelector('.ar-audio-cast__ctrl-icon--vol-off');
+    const iconFsEnter = fsBtn.querySelector('.ar-audio-cast__ctrl-icon--fs-enter');
+    const iconFsExit  = fsBtn.querySelector('.ar-audio-cast__ctrl-icon--fs-exit');
+
+    const SPEEDS = [1, 1.5, 2];
+    let currentSpeedIdx = 0;
+    let isSeeking = false;
+
+
+    // ── Utility: format seconds → M:SS ──────────────────────────────
+    function formatTime(secs) {
+        if (isNaN(secs) || !isFinite(secs)) return '0:00';
+        const m = Math.floor(secs / 60);
+        const s = Math.floor(secs % 60);
+        return m + ':' + (s < 10 ? '0' : '') + s;
+    }
+
+
+    // ── Sync progress bar and time display ──────────────────────────
+    function syncProgress() {
+        const duration = audio.duration || 0;
+        const current  = audio.currentTime || 0;
+        const pct      = duration > 0 ? (current / duration) * 100 : 0;
+
+        fill.style.width      = pct + '%';
+        thumb.style.left      = pct + '%';
+        currentEl.textContent = formatTime(current);
+
+        // Update ARIA value
+        progress.setAttribute('aria-valuenow', Math.round(pct));
+    }
+
+
+    // ── Switch between play and pause icon ──────────────────────────
+    function setPlayingState(isPlaying) {
+        if (isPlaying) {
+            iconPlay.style.display  = 'none';
+            iconPause.style.display = 'block';
+            playBtn.setAttribute('aria-label', 'Pause');
+            player.classList.add('ar-audio-cast--playing');
+        } else {
+            iconPlay.style.display  = 'block';
+            iconPause.style.display = 'none';
+            playBtn.setAttribute('aria-label', 'Play');
+            // Keep --playing class after first interaction so big button stays hidden
+        }
+    }
+
+
+    // ── Toggle play / pause ──────────────────────────────────────────
+    function togglePlay() {
+        if (audio.paused) {
+            audio.play();
+        } else {
+            audio.pause();
+        }
+    }
+
+
+    // ── Seek: convert click/touch X position to time ─────────────────
+    function seekFromEvent(e) {
+        const rect = progress.getBoundingClientRect();
+        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+        const pct = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+        if (audio.duration && isFinite(audio.duration)) {
+            audio.currentTime = pct * audio.duration;
+            syncProgress();
+        }
+    }
+
+
+    // ── Audio event listeners ─────────────────────────────────────────
+
+    audio.addEventListener('loadedmetadata', function () {
+        durationEl.textContent = formatTime(audio.duration);
+        syncProgress();
+    });
+
+    audio.addEventListener('timeupdate', function () {
+        if (!isSeeking) syncProgress();
+    });
+
+    audio.addEventListener('play', function () {
+        setPlayingState(true);
+    });
+
+    audio.addEventListener('pause', function () {
+        setPlayingState(false);
+    });
+
+    audio.addEventListener('ended', function () {
+        setPlayingState(false);
+        // Rewind so the big play button concept makes sense on replay
+        audio.currentTime = 0;
+        syncProgress();
+        player.classList.remove('ar-audio-cast--playing');
+    });
+
+
+    // ── Big centre play button ────────────────────────────────────────
+    bigPlay.addEventListener('click', togglePlay);
+
+
+    // ── Play / Pause button ───────────────────────────────────────────
+    playBtn.addEventListener('click', togglePlay);
+
+
+    // ── Mute / Unmute ─────────────────────────────────────────────────
+    muteBtn.addEventListener('click', function () {
+        audio.muted = !audio.muted;
+        if (audio.muted) {
+            iconVolOn.style.display  = 'none';
+            iconVolOff.style.display = 'block';
+            muteBtn.setAttribute('aria-label', 'Unmute');
+        } else {
+            iconVolOn.style.display  = 'block';
+            iconVolOff.style.display = 'none';
+            muteBtn.setAttribute('aria-label', 'Mute');
+        }
+    });
+
+
+    // ── Speed toggle (1x → 1.5x → 2x → 1x …) ────────────────────────
+    speedBtn.addEventListener('click', function () {
+        currentSpeedIdx = (currentSpeedIdx + 1) % SPEEDS.length;
+        const speed = SPEEDS[currentSpeedIdx];
+        audio.playbackRate = speed;
+        speedLabel.textContent = speed + 'x';
+        speedBtn.setAttribute('aria-label', 'Playback speed: ' + speed + 'x');
+    });
+
+
+    // ── Progress bar — mouse ──────────────────────────────────────────
+    progress.addEventListener('mousedown', function (e) {
+        isSeeking = true;
+        seekFromEvent(e);
+    });
+
+    document.addEventListener('mousemove', function (e) {
+        if (isSeeking) seekFromEvent(e);
+    });
+
+    document.addEventListener('mouseup', function () {
+        isSeeking = false;
+    });
+
+
+    // ── Progress bar — touch ──────────────────────────────────────────
+    progress.addEventListener('touchstart', function (e) {
+        isSeeking = true;
+        seekFromEvent(e);
+    }, { passive: true });
+
+    document.addEventListener('touchmove', function (e) {
+        if (isSeeking) seekFromEvent(e);
+    }, { passive: true });
+
+    document.addEventListener('touchend', function () {
+        isSeeking = false;
+    });
+
+
+    // ── Progress bar — keyboard (arrow keys) ─────────────────────────
+    progress.addEventListener('keydown', function (e) {
+        const step = 5; // seconds
+        if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
+            audio.currentTime = Math.min(audio.duration || 0, audio.currentTime + step);
+            syncProgress();
+            e.preventDefault();
+        } else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') {
+            audio.currentTime = Math.max(0, audio.currentTime - step);
+            syncProgress();
+            e.preventDefault();
+        }
+    });
+
+
+    // ── Fullscreen ────────────────────────────────────────────────────
+    fsBtn.addEventListener('click', function () {
+        const inFs = !!(
+            document.fullscreenElement ||
+            document.webkitFullscreenElement ||
+            document.mozFullScreenElement ||
+            document.msFullscreenElement
+        );
+
+        if (!inFs) {
+            // Enter fullscreen on the player container
+            const el = player;
+            if      (el.requestFullscreen)       el.requestFullscreen();
+            else if (el.webkitRequestFullscreen)  el.webkitRequestFullscreen();
+            else if (el.mozRequestFullScreen)     el.mozRequestFullScreen();
+            else if (el.msRequestFullscreen)      el.msRequestFullscreen();
+        } else {
+            if      (document.exitFullscreen)       document.exitFullscreen();
+            else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+            else if (document.mozCancelFullScreen)  document.mozCancelFullScreen();
+            else if (document.msExitFullscreen)     document.msExitFullscreen();
+        }
+    });
+
+    // Sync fullscreen icon
+    function onFsChange() {
+        const inFs = !!(
+            document.fullscreenElement ||
+            document.webkitFullscreenElement ||
+            document.mozFullScreenElement ||
+            document.msFullscreenElement
+        );
+        iconFsEnter.style.display = inFs ? 'none'  : 'block';
+        iconFsExit.style.display  = inFs ? 'block' : 'none';
+        fsBtn.setAttribute('aria-label', inFs ? 'Exit fullscreen' : 'Fullscreen');
+    }
+
+    document.addEventListener('fullscreenchange',       onFsChange);
+    document.addEventListener('webkitfullscreenchange', onFsChange);
+    document.addEventListener('mozfullscreenchange',    onFsChange);
+    document.addEventListener('MSFullscreenChange',     onFsChange);
+
+
+    // ── Keyboard shortcut: Space to play/pause when player has focus ──
+    player.setAttribute('tabindex', '-1'); // makes it focusable for keyboard
+    document.addEventListener('keydown', function (e) {
+        // Only intercept Space if no other input is focused
+        if (e.code === 'Space' && document.activeElement.tagName !== 'INPUT' && document.activeElement.tagName !== 'TEXTAREA') {
+            if (player.contains(document.activeElement) || document.activeElement === document.body) {
+                e.preventDefault();
+                togglePlay();
+            }
+        }
+    });
+
+})();

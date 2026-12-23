@@ -1,0 +1,137 @@
+/* -------------------------------------------------------------------
+   Aradel Actions (Shortcode System)
+   - No underline ever
+   - Gap between text + circle = 15px
+   - Icon is SVG (download icon matches provided style)
+   - JS handles animation (horizontal for right/left, vertical for download/down)
+   - Footer contact spacing supported via .footer-contact
+------------------------------------------------------------------- */
+
+:root{
+  --ar-action-gap: 15px;
+  --ar-action-circle: 44px;
+  --ar-action-stroke: 1px;
+
+  /* Travel distance for animations */
+  --ar-action-shift: 14px;
+
+  /* Focus ring only */
+  --ar-action-focus: rgba(193, 0, 15, 0.35);
+}
+
+.ar-action{
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ar-action-gap);
+
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+
+  /* Never underline */
+  text-decoration: none !important;
+
+  /* Don’t override layout spacing */
+  padding: 0;
+  margin: 0;
+  line-height: inherit;
+  font: inherit;
+  color: inherit;
+}
+
+/* Keep underline off on all states */
+.ar-action:hover,
+.ar-action:active,
+.ar-action:focus,
+.ar-action:focus-visible{
+  text-decoration: none !important;
+}
+
+button.ar-action{
+  background: transparent;
+  border: none;
+  padding: 0;
+}
+
+.ar-action__text{
+  font-family: inherit;
+  font-size: inherit;
+  font-style: inherit;
+  font-weight: 600;
+  line-height: inherit;
+  letter-spacing: inherit;
+  display: inline-block;
+}
+
+.ar-action__circle{
+  width: var(--ar-action-circle);
+  height: var(--ar-action-circle);
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+
+  border: var(--ar-action-stroke) solid currentColor;
+
+  overflow: hidden; /* important for “exit through edge” */
+  flex: 0 0 auto;
+  transform: translateZ(0);
+}
+
+/* SVG icon inside circle */
+.ar-action__icon{
+  width: 18px;
+  height: 18px;
+  display: block;
+
+  will-change: transform, opacity;
+  transform: translate3d(0,0,0);
+  opacity: 1;
+}
+
+/* Make strokes crisp */
+.ar-action__icon *{
+  vector-effect: non-scaling-stroke;
+}
+
+/* Circle-only variant */
+.ar-action--circle-only .ar-action__text{
+  display: none;
+}
+
+/* Accessible focus */
+.ar-action:focus{ outline: none; }
+
+.ar-action:focus-visible{
+  outline: 2px solid var(--ar-action-focus);
+  outline-offset: 4px;
+  border-radius: 999px;
+}
+
+/* Press feedback */
+.ar-action:active .ar-action__circle{
+  transform: scale(0.98);
+}
+
+/* Reduced motion: keep still */
+@media (prefers-reduced-motion: reduce){
+  .ar-action__icon{
+    transform: none !important;
+    opacity: 1 !important;
+  }
+}
+
+/* -------------------------------------------------------------------
+   Tone system (controlled colours)
+------------------------------------------------------------------- */
+.ar-action[data-tone="sherpa"]{  color: var(--ads-brand-blue, #01303A); }
+.ar-action[data-tone="red"]{     color: var(--ads-brand-red,  #C1000F); }
+.ar-action[data-tone="green"]{   color: var(--ads-success,    #005A4E); }
+.ar-action[data-tone="white"]{   color: #fff; }
+.ar-action[data-tone="inherit"]{ color: inherit; }
+
+/* -------------------------------------------------------------------
+   Footer-only spacing helper (use this for the “Contact us” row)
+------------------------------------------------------------------- */
+.footer-contact{
+  margin-top: 14px;
+}
