@@ -1,0 +1,971 @@
+/* -------------------------------------------------------------------
+   Aradel Contact Page
+   Scope: .ar-contact-page
+   Tokens: design system padding, max-width, colours, radii
+   ------------------------------------------------------------------- */
+
+/* ── Card background token — update in one place ────────────────────── */
+:root {
+    --ar-contact-card-bg: #FBFBFB;
+}
+
+/* ── Page-load fade-up ─────────────────────────────────────────────── */
+@keyframes ar-contact-fade-up {
+    from {
+        opacity: 0;
+        transform: translateY(24px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.ar-contact-page {
+    animation: ar-contact-fade-up 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .ar-contact-page {
+        animation: none;
+    }
+}
+
+/* ── Shared section inner container ────────────────────────────────── */
+.ar-contact-intro__inner,
+.ar-contact-channels__inner,
+.ar-contact-locations__inner {
+    max-width: 1440px;
+    margin-left: auto;
+    margin-right: auto;
+    padding-left: 112px;
+    padding-right: 112px;
+    box-sizing: border-box;
+    width: 100%;
+}
+
+/* ── Section headings ───────────────────────────────────────────────── */
+.ar-contact-section-heading {
+    color: #000;
+    font-family: "Nunito Sans", sans-serif;
+    font-size: 32px;
+    font-weight: 400;
+    line-height: 44px;
+    letter-spacing: 0.01px;
+    margin: 0 0 32px;
+}
+
+/* ════════════════════════════════════════════════════════════════════
+   INTRO + FORM SECTION
+   ════════════════════════════════════════════════════════════════════ */
+
+.ar-contact-intro {
+    padding-top: 50px;
+    padding-bottom: 0;
+}
+
+.ar-contact-intro__inner {
+    display: flex;
+    align-items: flex-start;
+    gap: 82px;
+}
+
+/* Left col */
+.ar-contact-intro__left {
+    flex: 1 1 0;
+    min-width: 0;
+}
+
+.ar-contact-intro__heading {
+    color: #000;
+    font-family: "Nunito Sans", sans-serif;
+    font-size: 48px;
+    font-weight: 400;
+    line-height: 64px;
+    letter-spacing: 0.014px;
+    margin: 0 0 8px;
+    max-width: 520px;
+}
+
+/* Right col */
+.ar-contact-intro__right {
+    flex: 1 1 0;
+    min-width: 0;
+}
+
+/* ── Form card ───────────────────────────────────────────────────────── */
+.ar-contact-form-card {
+    background: #FBFBFB;
+    border-radius: 20px;
+    padding: 40px;
+}
+
+.ar-contact-form-card__heading {
+    color: #001014;
+    font-family: "Nunito Sans", sans-serif;
+    font-size: 32px;
+    font-weight: 400;
+    line-height: 44px;
+    letter-spacing: 0.01px;
+    margin: 0 0 12px;
+}
+
+.ar-contact-form-card__body {
+    color: #001014;
+    font-family: "Nunito Sans", sans-serif;
+    font-size: 18px;
+    font-weight: 400;
+    line-height: 27px;
+    margin: 0 0 48px;
+}
+
+/* ── CF7 form inside card ────────────────────────────────────────────── */
+.ar-contact-form-card__form .wpcf7 {
+    margin: 0;
+    padding: 0;
+}
+
+.ar-contact-form-card__form .wpcf7-form {
+    margin: 0;
+    padding: 0;
+}
+
+/* Labels */
+.ar-contact-form-card__form label {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    margin-bottom: 24px;
+    color: #001014;
+    font-family: "Nunito Sans", sans-serif;
+    font-size: 24px;
+    font-weight: 600;
+    line-height: 32px;
+    letter-spacing: -0.001px;
+    cursor: pointer;
+}
+
+/* Inputs */
+.ar-contact-form-card__form input[type="text"],
+.ar-contact-form-card__form input[type="email"],
+.ar-contact-form-card__form input[type="tel"] {
+    display: block;
+    width: 100%;
+    height: 40px;
+    background: transparent;
+    border: none;
+    border-bottom: 1px solid #CDCDCD;
+    border-radius: 0;
+    outline: none;
+    padding: 6px 0;
+    font-family: "Nunito Sans", sans-serif;
+    font-size: 18px;
+    font-weight: 400;
+    line-height: 27px;
+    color: #000;
+    -webkit-appearance: none;
+    appearance: none;
+    box-shadow: none;
+    box-sizing: border-box;
+    transition: border-color 0.2s ease;
+}
+
+/* Textarea — restrained default height */
+.ar-contact-form-card__form textarea {
+    display: block;
+    width: 100%;
+    height: 90px;
+    min-height: 90px;
+    background: transparent;
+    border: none;
+    border-bottom: 1px solid #CDCDCD;
+    border-radius: 0;
+    outline: none;
+    padding: 6px 0;
+    font-family: "Nunito Sans", sans-serif;
+    font-size: 18px;
+    font-weight: 400;
+    line-height: 27px;
+    color: #000;
+    -webkit-appearance: none;
+    appearance: none;
+    box-shadow: none;
+    box-sizing: border-box;
+    resize: vertical;
+    transition: border-color 0.2s ease;
+}
+
+/* Placeholder colour */
+.ar-contact-form-card__form input::placeholder,
+.ar-contact-form-card__form textarea::placeholder {
+    color: rgba(0, 16, 20, 0.45);
+}
+
+/* Focus state */
+.ar-contact-form-card__form input:focus,
+.ar-contact-form-card__form textarea:focus {
+    border-bottom-color: #01303A;
+    outline: none;
+}
+
+/* Validation: invalid */
+.ar-contact-form-card__form .wpcf7-not-valid,
+.ar-contact-form-card__form input.wpcf7-not-valid,
+.ar-contact-form-card__form textarea.wpcf7-not-valid {
+    border-bottom-color: #C1000F;
+}
+
+.ar-contact-form-card__form .wpcf7-not-valid-tip {
+    display: block;
+    color: #C1000F;
+    font-family: "Nunito Sans", sans-serif;
+    font-size: 13px;
+    font-weight: 400;
+    line-height: 1.4;
+    margin-top: 4px;
+}
+
+/* Response output */
+.ar-contact-form-card__form .wpcf7-response-output {
+    margin: 16px 0 0;
+    padding: 12px 16px;
+    border-radius: 8px;
+    font-family: "Nunito Sans", sans-serif;
+    font-size: 15px;
+    line-height: 1.5;
+    border: none;
+}
+
+.ar-contact-form-card__form .wpcf7-mail-sent-ok {
+    background: #e6f4f1;
+    color: #005A4E;
+}
+
+.ar-contact-form-card__form .wpcf7-mail-sent-ng,
+.ar-contact-form-card__form .wpcf7-spam-blocked {
+    background: #fce8e8;
+    color: #C1000F;
+}
+
+.ar-contact-form-card__form .wpcf7-validation-errors {
+    background: #fff8e1;
+    color: #7a5c00;
+}
+
+/* ── Submit button — ar_action style ─────────────────────────────────
+   CF7's [submit] renders a <button> element. Styled to precisely
+   match the ar-action text + 44px circle pattern using ::after.
+   -------------------------------------------------------------------- */
+/* Submit button — rendered as a real <button class="ar-action wpcf7-submit">
+   via PHP regex replacement so the WAAPI animation system fires on it.
+   Only margin-top and disabled state need overriding here; all other
+   ar-action styles come from aradel-actions.css. */
+.ar-contact-form-card__form .wpcf7-submit {
+    margin-top: 24px;
+    color: #01303A;
+}
+
+.ar-contact-form-card__form .wpcf7-submit:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+
+.ar-contact-form-card__form .wpcf7-spinner {
+    vertical-align: middle;
+    margin-left: 8px;
+}
+
+/* ════════════════════════════════════════════════════════════════════
+   OUR CHANNELS
+   ════════════════════════════════════════════════════════════════════ */
+
+.ar-contact-channels {
+    padding-top: 120px;
+    padding-bottom: 96px;
+}
+
+.ar-contact-channels__grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 50px;
+}
+
+/* Prevent grid items overflowing their track */
+.ar-contact-channels__grid > *,
+.ar-contact-locations__grid > * {
+    min-width: 0;
+}
+
+/* ════════════════════════════════════════════════════════════════════
+   OUR LOCATIONS
+   ════════════════════════════════════════════════════════════════════ */
+
+.ar-contact-locations {
+    position: relative;
+    overflow-x: clip;
+    padding-top: 120px;
+    padding-bottom: 96px;
+}
+
+.ar-contact-locations:not([data-gradient]) {
+    background: #FBFBFB;
+}
+
+.ar-contact-locations__inner {
+    position: relative;
+    z-index: 1;
+}
+
+.ar-contact-locations__grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 50px;
+}
+
+/* ════════════════════════════════════════════════════════════════════
+   SHARED CARD STYLES
+   ════════════════════════════════════════════════════════════════════ */
+
+/* Channel cards: soft panel on white section background */
+.ar-contact-card {
+    background: var(--ar-contact-card-bg);
+    border-radius: 20px;
+    padding: 40px;
+}
+
+/* Location cards: white card on #FBFBFB section — no border needed */
+.ar-contact-card--location {
+    background: #fff;
+}
+
+/* ── Title divider — the sole structural line in the card ─────────── */
+.ar-contact-card__divider {
+    border: none;
+    border-top: 1px solid #CDCDCD;
+    margin: 0 0 24px;
+}
+
+/* Card title */
+.ar-contact-card__title {
+    color: #000;
+    font-family: "Nunito Sans", sans-serif;
+    font-size: 28px;
+    font-weight: 400;
+    line-height: 32px;
+    letter-spacing: 0.006px;
+    margin: 0 0 24px;
+}
+
+/* Detail list */
+.ar-contact-card__details {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+/* Individual row: icon + content */
+.ar-contact__detail-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+}
+
+.ar-contact__icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    color: #C1000F;
+    margin-top: 4px;
+}
+
+.ar-contact__icon-svg {
+    width: 18px;
+    height: 18px;
+    display: block;
+}
+
+/* Links */
+.ar-contact__link {
+    color: #000;
+    font-family: "Nunito Sans", sans-serif;
+    font-size: 18px;
+    font-weight: 400;
+    line-height: 27px;
+    text-decoration: none;
+    transition: color 0.2s ease;
+    overflow-wrap: break-word;
+    word-break: break-word;
+    min-width: 0;
+}
+
+.ar-contact__link:hover {
+    color: #C1000F;
+    text-decoration: none;
+}
+
+/* Address text */
+.ar-contact__address-text {
+    color: #000;
+    font-family: "Nunito Sans", sans-serif;
+    font-size: 18px;
+    font-weight: 400;
+    line-height: 27px;
+}
+
+/* ── Directions button ───────────────────────────────────────────────── */
+.ar-contact-card__directions {
+    margin-top: 32px;
+}
+
+.ar-contact-directions-btn {
+    color: #01303A;
+    font-family: "Nunito Sans", sans-serif;
+    font-size: 16px;
+    font-weight: 600;
+}
+
+/* ════════════════════════════════════════════════════════════════════
+   SUPPLIER / PROCUREMENT CTA BAND
+   ════════════════════════════════════════════════════════════════════ */
+
+.ar-contact-supplier-band {
+    width: 100%;
+    color: #fff;
+    background: linear-gradient(
+        110deg,
+        #C1000F 0%,
+        #8B0714 42%,
+        #01303A 100%
+    );
+}
+
+.ar-contact-supplier-band__inner {
+    max-width: 1440px;
+    margin: 0 auto;
+    padding-top: 112px;
+    padding-bottom: 112px;
+    padding-left: 112px;
+    padding-right: 112px;
+    display: grid;
+    grid-template-columns: minmax(320px, 0.8fr) minmax(0, 1.2fr);
+    grid-template-areas:
+        "heading body"
+        "heading actions";
+    gap: 28px 80px;
+    align-items: center;
+    box-sizing: border-box;
+}
+
+.ar-contact-supplier-band__heading-wrap {
+    grid-area: heading;
+    min-width: 0;
+}
+
+.ar-contact-supplier-band__body-wrap {
+    grid-area: body;
+    min-width: 0;
+    max-width: 720px;
+}
+
+.ar-contact-supplier-band__heading {
+    font-family: "Nunito Sans", sans-serif;
+    font-size: 48px;
+    line-height: 64px;
+    font-weight: 400;
+    letter-spacing: 0.014px;
+    color: #fff;
+    margin: 0;
+    white-space: normal;
+    text-wrap: balance;
+    max-width: 12ch;
+}
+
+.ar-contact-supplier-band__body {
+    font-family: "Nunito Sans", sans-serif;
+    font-size: 24px;
+    line-height: 32px;
+    font-weight: 600;
+    letter-spacing: -0.001px;
+    color: #fff;
+    margin: 0;
+    max-width: 720px;
+}
+
+.ar-contact-supplier-band__cta-wrap {
+    grid-area: actions;
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 20px 36px;
+    min-width: 0;
+}
+
+.ar-contact-supplier-band__action.ar-action,
+.ar-contact-supplier-band__cta.ar-action {
+    color: #fff;
+    background: transparent;
+    border: 0;
+    padding: 0;
+    cursor: pointer;
+}
+
+.ar-contact-supplier-band__action.ar-action:hover,
+.ar-contact-supplier-band__action.ar-action:focus-visible,
+.ar-contact-supplier-band__cta.ar-action:hover,
+.ar-contact-supplier-band__cta.ar-action:focus-visible {
+    color: #fff;
+}
+
+.ar-contact-supplier-band__action .ar-action__text {
+    white-space: normal;
+}
+
+.ar-contact-supplier-band__action .ar-action__circle {
+    flex: 0 0 auto;
+}
+
+.ar-contact-supplier-band__body a {
+    color: #fff;
+    text-decoration: none;
+    font-weight: inherit;
+}
+
+.ar-contact-supplier-band__body a:hover,
+.ar-contact-supplier-band__body a:focus-visible {
+    color: #fff;
+    text-decoration: underline;
+}
+
+/* ════════════════════════════════════════════════════════════════════
+   SUPPLIER REGISTRATION MODAL
+   Scoped entirely to .ar-contact-supplier-modal — zero bleed into
+   the Supply Chain module.
+   ════════════════════════════════════════════════════════════════════ */
+
+.ar-contact-supplier-modal {
+    position: fixed;
+    inset: 0;
+    z-index: 9000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    box-sizing: border-box;
+
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition: opacity 0.25s ease, visibility 0.25s ease;
+}
+
+/* Keep in DOM for CSS transition even while hidden */
+.ar-contact-supplier-modal[hidden] {
+    display: flex !important;
+}
+
+.ar-contact-supplier-modal.is-open {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+}
+
+/* Frosted glass backdrop */
+.ar-contact-supplier-modal__backdrop {
+    position: absolute;
+    inset: 0;
+    background: rgba(255, 255, 255, 0.72);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    cursor: pointer;
+}
+
+/* Panel */
+.ar-contact-supplier-modal__panel {
+    position: relative;
+    z-index: 1;
+    background: #ffffff;
+    border-radius: 20px;
+    width: 100%;
+    max-width: 760px;
+    max-height: calc(100vh - 48px);
+    overflow-y: auto;
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.10), 0 4px 16px rgba(0, 0, 0, 0.06);
+    box-sizing: border-box;
+
+    transform: scale(0.96) translateY(8px);
+    transition: transform 0.25s ease;
+}
+
+.ar-contact-supplier-modal.is-open .ar-contact-supplier-modal__panel {
+    transform: scale(1) translateY(0);
+}
+
+/* Close button */
+.ar-contact-supplier-modal__close {
+    position: absolute;
+    top: 24px;
+    right: 24px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    background: #F3F3F3;
+    color: #01303A;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background 0.2s ease, color 0.2s ease;
+    z-index: 2;
+}
+
+.ar-contact-supplier-modal__close:hover {
+    background: #01303A;
+    color: #ffffff;
+}
+
+.ar-contact-supplier-modal__close:focus-visible {
+    outline: 2px solid #C1000F;
+    outline-offset: 3px;
+}
+
+/* Inner content */
+.ar-contact-supplier-modal__inner {
+    padding: 56px 56px 64px;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+}
+
+/* Modal title */
+.ar-contact-supplier-modal__title {
+    margin: 0;
+    color: #000;
+    font-family: "Nunito Sans", sans-serif;
+    font-size: 48px;
+    font-weight: 400;
+    line-height: 64px;
+    letter-spacing: 0.014px;
+}
+
+/* Divider */
+.ar-contact-supplier-modal__divider {
+    width: 100%;
+    height: 1px;
+    background: #000;
+    margin: 40px 0;
+}
+
+/* Intro */
+.ar-contact-supplier-modal__intro {
+    font-family: "Nunito Sans", sans-serif;
+    font-size: 18px;
+    font-weight: 400;
+    line-height: 27px;
+    color: #000;
+    margin: 0 0 32px;
+    text-align: justify;
+}
+
+/* Note heading */
+.ar-contact-supplier-modal__note-heading {
+    font-family: "Nunito Sans", sans-serif;
+    font-size: 18px;
+    font-weight: 600;
+    line-height: 27px;
+    color: #000;
+    margin: 0 0 16px;
+}
+
+/* Numbered list */
+.ar-contact-supplier-modal__note-list {
+    margin: 0 0 32px;
+    padding-left: 24px;
+}
+
+.ar-contact-supplier-modal__note-item {
+    font-family: "Nunito Sans", sans-serif;
+    font-size: 18px;
+    font-weight: 400;
+    line-height: 27px;
+    color: #000;
+    margin-bottom: 10px;
+}
+
+.ar-contact-supplier-modal__note-item:last-child {
+    margin-bottom: 0;
+}
+
+/* Actions row */
+.ar-contact-supplier-modal__actions {
+    width: 100%;
+    margin-top: 32px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 28px 56px;
+}
+
+.ar-contact-supplier-modal__manual-link.ar-action,
+.ar-contact-supplier-modal__primary-cta.ar-action {
+    margin-top: 0;
+    color: #01303A;
+    display: inline-flex;
+    align-items: center;
+    gap: 16px;
+    flex: 0 0 auto;
+}
+
+/* Body scroll lock */
+body.ar-contact-supplier-modal-open {
+    overflow: hidden;
+}
+
+/* ════════════════════════════════════════════════════════════════════
+   RESPONSIVE — TABLET  (≤ 1024px)
+   ════════════════════════════════════════════════════════════════════ */
+
+@media (max-width: 1024px) {
+
+    .ar-contact-intro__inner,
+    .ar-contact-channels__inner,
+    .ar-contact-locations__inner {
+        padding-left: 64px;
+        padding-right: 64px;
+    }
+
+    .ar-contact-supplier-band__inner {
+        grid-template-columns: 1fr;
+        grid-template-areas:
+            "heading"
+            "body"
+            "actions";
+        padding-top: 80px;
+        padding-bottom: 80px;
+        padding-left: 64px;
+        padding-right: 64px;
+        gap: 28px;
+    }
+
+    .ar-contact-supplier-band__heading {
+        font-size: 36px;
+        line-height: 48px;
+        max-width: none;
+        white-space: normal;
+    }
+
+    .ar-contact-supplier-band__body {
+        font-size: 18px;
+        line-height: 28px;
+        max-width: 720px;
+    }
+
+    .ar-contact-supplier-band__cta-wrap {
+        flex-direction: row;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: flex-start;
+        gap: 20px 32px;
+    }
+
+    .ar-contact-supplier-band__action {
+        max-width: 100%;
+    }
+
+    .ar-contact-supplier-band__action .ar-action__text {
+        overflow-wrap: anywhere;
+    }
+
+    /* Modal — tablet */
+    .ar-contact-supplier-modal__inner {
+        padding: 48px 40px 56px;
+    }
+
+    .ar-contact-supplier-modal__title {
+        font-size: 36px;
+        line-height: 48px;
+    }
+
+    .ar-contact-intro__inner {
+        gap: 48px;
+    }
+
+    .ar-contact-intro__heading {
+        font-size: 32px;
+        line-height: 44px;
+    }
+
+    .ar-contact-channels__grid {
+        grid-template-columns: 1fr;
+        gap: 24px;
+    }
+
+    .ar-contact-locations__grid {
+        grid-template-columns: repeat(2, 1fr);
+        gap: 24px;
+    }
+
+    .ar-contact-card {
+        padding: 32px;
+    }
+
+    .ar-contact-form-card {
+        padding: 32px;
+    }
+}
+
+/* ════════════════════════════════════════════════════════════════════
+   RESPONSIVE — MOBILE  (≤ 767px)
+   ════════════════════════════════════════════════════════════════════ */
+
+@media (max-width: 767px) {
+
+    .ar-contact-intro__inner,
+    .ar-contact-channels__inner,
+    .ar-contact-locations__inner {
+        padding-left: 24px;
+        padding-right: 24px;
+    }
+
+    .ar-contact-supplier-band__inner {
+        grid-template-columns: 1fr;
+        padding-top: 64px;
+        padding-bottom: 64px;
+        padding-left: 24px;
+        padding-right: 24px;
+        gap: 24px;
+    }
+
+    .ar-contact-supplier-band__heading {
+        font-size: 32px;
+        line-height: 44px;
+        max-width: none;
+    }
+
+    .ar-contact-supplier-band__body {
+        font-size: 16px;
+        line-height: 26px;
+    }
+
+    .ar-contact-supplier-band__cta-wrap {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 18px;
+    }
+
+    /* Modal — mobile: dock toward bottom */
+    .ar-contact-supplier-modal {
+        padding: 16px;
+        align-items: flex-end;
+    }
+
+    .ar-contact-supplier-modal__panel {
+        max-height: 88vh;
+        border-radius: 20px 20px 0 0;
+        max-width: 100%;
+    }
+
+    .ar-contact-supplier-modal__inner {
+        padding: 48px 24px 48px;
+    }
+
+    .ar-contact-supplier-modal__title {
+        font-size: 28px;
+        line-height: 38px;
+    }
+
+    .ar-contact-supplier-modal__intro,
+    .ar-contact-supplier-modal__note-item {
+        font-size: 16px;
+        line-height: 25px;
+        text-align: left;
+    }
+
+    .ar-contact-intro {
+        padding-top: 40px;
+    }
+
+    .ar-contact-intro__inner {
+        flex-direction: column;
+        gap: 32px;
+    }
+
+    .ar-contact-intro__left,
+    .ar-contact-intro__right {
+        width: 100%;
+    }
+
+    .ar-contact-intro__heading {
+        font-size: 24px;
+        line-height: 34px;
+        max-width: none;
+    }
+
+    .ar-contact-form-card {
+        padding: 24px;
+    }
+
+    .ar-contact-form-card__heading {
+        font-size: 24px;
+        line-height: 34px;
+    }
+
+    .ar-contact-section-heading {
+        font-size: 24px;
+        line-height: 34px;
+        margin-bottom: 32px;
+    }
+
+    .ar-contact-channels {
+        padding-top: 72px;
+        padding-bottom: 48px;
+    }
+
+    .ar-contact-channels__grid {
+        grid-template-columns: 1fr;
+        gap: 24px;
+    }
+
+    .ar-contact-locations {
+        padding-top: 72px;
+        padding-bottom: 48px;
+    }
+
+    .ar-contact-locations__grid {
+        grid-template-columns: 1fr;
+        gap: 24px;
+    }
+
+    .ar-contact-card {
+        padding: 24px;
+    }
+
+    .ar-contact-card__title {
+        font-size: 22px;
+        line-height: 28px;
+    }
+
+    .ar-contact-form-card__form label {
+        font-size: 18px;
+        line-height: 28px;
+    }
+}
+
+/* ════════════════════════════════════════════════════════════════════
+   REDUCED MOTION
+   ════════════════════════════════════════════════════════════════════ */
+
+@media (prefers-reduced-motion: reduce) {
+    .ar-contact-supplier-modal,
+    .ar-contact-supplier-modal__panel {
+        transition: none !important;
+    }
+}

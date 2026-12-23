@@ -1,0 +1,162 @@
+/**
+ * Aradel Contact Page
+ * File: /wp-content/mu-plugins/aradel-contact/assets/aradel-contact.js
+ *
+ * Handles the supplier registration modal on the Contact Us page.
+ * Scoped to .ar-contact-supplier-modal — no dependency on or conflict
+ * with the Supply Chain module (aradel-supply-chain.js).
+ *
+ * Behaviours:
+ *  - Open modal when .ar-contact-supplier-band__modal-trigger is clicked
+ *  - Close on close button, backdrop click, or Escape key
+ *  - Focus trap inside the modal panel
+ *  - Restore focus to the trigger after close
+ *  - Toggle body class ar-contact-supplier-modal-open (scroll lock via CSS)
+ *  - Respects prefers-reduced-motion
+ */
+
+( function () {
+    'use strict';
+
+    var activeModal    = null;
+    var lastTrigger    = null;
+    var focusableCache = null;
+
+    var FOCUSABLE_SELECTORS = [
+        'a[href]',
+        'button:not([disabled])',
+        'input:not([disabled])',
+        'select:not([disabled])',
+        'textarea:not([disabled])',
+        '[tabindex]:not([tabindex="-1"])',
+    ].join( ', ' );
+
+    function openModal( trigger ) {
+        var modalId = trigger.getAttribute( 'data-modal' );
+        if ( ! modalId ) { return; }
+
+        var modal = document.getElementById( modalId );
+        if ( ! modal ) { return; }
+
+        lastTrigger    = trigger;
+        activeModal    = modal;
+        focusableCache = null;
+
+        // Remove hidden, force reflow, then add is-open for CSS transition
+        modal.removeAttribute( 'hidden' );
+        modal.getBoundingClientRect();
+        modal.classList.add( 'is-open' );
+
+        document.body.classList.add( 'ar-contact-supplier-modal-open' );
+
+        // Focus the close button (or the modal itself as fallback)
+        var closeBtn = modal.querySelector( '.ar-contact-supplier-modal__close' );
+        if ( closeBtn ) {
+            closeBtn.focus();
+        } else {
+            modal.focus();
+        }
+    }
+
+    function closeModal() {
+        if ( ! activeModal ) { return; }
+
+        activeModal.classList.remove( 'is-open' );
+
+        // Wait for opacity transition before restoring hidden attribute
+        activeModal.addEventListener( 'transitionend', onTransitionEnd, { once: true } );
+
+        document.body.classList.remove( 'ar-contact-supplier-modal-open' );
+
+        if ( lastTrigger ) {
+            lastTrigger.focus();
+            lastTrigger = null;
+        }
+
+        focusableCache = null;
+    }
+
+    function onTransitionEnd( e ) {
+        if ( e.propertyName !== 'opacity' ) { return; }
+        if ( activeModal ) {
+            activeModal.setAttribute( 'hidden', '' );
+        }
+        activeModal = null;
+    }
+
+    function trapFocus( e ) {
+        if ( ! activeModal ) { return; }
+
+        var panel = activeModal.querySelector( '.ar-contact-supplier-modal__panel' );
+        if ( ! panel ) { return; }
+
+        if ( ! focusableCache ) {
+            focusableCache = Array.from( panel.querySelectorAll( FOCUSABLE_SELECTORS ) ).filter( function ( el ) {
+                return ! el.closest( '[hidden]' ) && el.offsetParent !== null;
+            } );
+        }
+
+        if ( ! focusableCache.length ) {
+            e.preventDefault();
+            return;
+        }
+
+        var first = focusableCache[ 0 ];
+        var last  = focusableCache[ focusableCache.length - 1 ];
+
+        if ( e.shiftKey ) {
+            if ( document.activeElement === first ) {
+                e.preventDefault();
+                last.focus();
+            }
+        } else {
+            if ( document.activeElement === last ) {
+                e.preventDefault();
+                first.focus();
+            }
+        }
+    }
+
+    function init() {
+        // Open on trigger click
+        document.addEventListener( 'click', function ( e ) {
+            var trigger = e.target.closest( '.ar-contact-supplier-band__modal-trigger' );
+            if ( trigger ) {
+                openModal( trigger );
+                return;
+            }
+
+            if ( ! activeModal ) { return; }
+
+            // Close on close button or backdrop
+            if (
+                e.target.closest( '.ar-contact-supplier-modal__close' ) ||
+                e.target.classList.contains( 'ar-contact-supplier-modal__backdrop' )
+            ) {
+                closeModal();
+            }
+        } );
+
+        // Keyboard: Escape closes, Tab traps focus
+        document.addEventListener( 'keydown', function ( e ) {
+            if ( ! activeModal ) { return; }
+
+            if ( e.key === 'Escape' ) {
+                e.preventDefault();
+                closeModal();
+                return;
+            }
+
+            if ( e.key === 'Tab' ) {
+                trapFocus( e );
+            }
+        } );
+    }
+
+    if ( document.readyState === 'loading' ) {
+        document.addEventListener( 'DOMContentLoaded', init );
+    } else {
+        init();
+    }
+
+} )();

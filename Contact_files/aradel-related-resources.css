@@ -1,0 +1,417 @@
+/* =============================================================
+   ARADEL – RELATED RESOURCES
+   File: aradel-related-resources/assets/aradel-related-resources.css
+
+   Section sits on a dark green background (#005A4E).
+   Cards are light neutral blocks (#D9E0E1) on top of that.
+   CTA circle: tone="sherpa" (#01303A) — set via ar_action shortcode.
+
+   This is a separate module from aradel-prosperity-cards.
+   It uses its own .ar-rr prefix throughout.
+   ============================================================= */
+
+/* ── Box-sizing scope ────────────────────────────────────────────────────── */
+
+.ar-rr-section *,
+.ar-rr-section *::before,
+.ar-rr-section *::after {
+	box-sizing: border-box;
+}
+
+/* ── Section wrapper ─────────────────────────────────────────────────────── */
+
+.ar-rr-section {
+	padding-top: 120px;
+	padding-bottom: 150px;
+	background: #005A4E;
+}
+
+/* ── Inner container ─────────────────────────────────────────────────────── */
+
+.ar-rr-inner {
+	max-width: 1440px;
+	margin-left: auto;
+	margin-right: auto;
+	padding-left: 112px;
+	padding-right: 112px;
+}
+
+/* ── Section heading ─────────────────────────────────────────────────────── */
+
+.ar-rr__heading {
+	font-family: var(--ads-font, "Nunito Sans", sans-serif);
+	font-size: 48px;
+	font-weight: 400;
+	line-height: 64px;
+	letter-spacing: 0.014px;
+	color: #ffffff;
+	margin: 0 0 56px;
+}
+
+/* ── Grid ────────────────────────────────────────────────────────────────── */
+/*
+   3 columns on desktop. !important needed — Bricks overrides
+   grid containers inside shortcode output with display:flex.
+*/
+
+.ar-rr__grid {
+	display: grid !important;
+	grid-template-columns: repeat(3, 1fr) !important;
+	gap: 24px !important;
+	align-items: stretch;
+}
+
+/* ── Card ────────────────────────────────────────────────────────────────── */
+
+.ar-rr__card {
+	background: #D9E0E1;
+	border-radius: 20px;
+	padding: 40px 36px 36px;
+	display: flex;
+	flex-direction: column;
+	justify-content: space-between;
+	gap: 32px;
+	/* Entrance animation start state */
+	opacity: 0;
+	transform: translateY(24px);
+	transition: opacity 0.55s cubic-bezier(0.25, 1, 0.5, 1),
+	            transform 0.55s cubic-bezier(0.25, 1, 0.5, 1);
+	transition-delay: var(--ar-rr-delay, 0ms);
+}
+
+.ar-rr__card.is-visible {
+	opacity: 1;
+	transform: translateY(0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.ar-rr__card {
+		opacity: 1;
+		transform: none;
+		transition: none;
+	}
+}
+
+/* ── Card body (title + teaser) ──────────────────────────────────────────── */
+
+.ar-rr__card-body {
+	flex: 1;
+}
+
+.ar-rr__card-title {
+	font-family: var(--ads-font, "Nunito Sans", sans-serif);
+	font-size: 28px;
+	font-weight: 600;
+	line-height: 32px;
+	letter-spacing: 0.006em;
+	color: #01303A;
+	margin: 0 0 20px;
+}
+
+.ar-rr__card-teaser {
+	font-family: var(--ads-font, "Nunito Sans", sans-serif);
+	font-size: 18px;
+	font-weight: 400;
+	line-height: 27px;
+	color: #01303A;
+	margin: 0;
+}
+
+/* ── Card CTA ────────────────────────────────────────────────────────────── */
+
+.ar-rr__card-cta {
+	display: flex;
+	align-items: center;
+	justify-content: flex-start;
+	flex-shrink: 0;
+}
+
+/* Inert circle fallback (link card with no URL yet) */
+.ar-rr__cta-inert {
+	display: inline-flex;
+	cursor: default;
+	opacity: 0.45;
+}
+
+.ar-rr__cta-inert .ar-action__circle {
+	width: 44px;
+	height: 44px;
+	border-radius: 999px;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	border: 1px solid currentColor;
+}
+
+.ar-rr__cta-inert .ar-action__icon {
+	width: 18px;
+	height: 18px;
+	display: block;
+}
+
+/* Modal trigger span */
+.ar-rr__modal-trigger {
+	display: inline-block;
+	cursor: pointer;
+	/* pointer-events left intact — WAAPI circle animation must fire normally */
+}
+
+/* =============================================================
+   MODAL SYSTEM
+   Scoped to .ar-rr__modal-overlay
+   Own selectors — no dependency on aradel-prosperity-cards.
+   Pattern mirrors aradel-esg-pillars / aradel-prosperity-cards.
+   ============================================================= */
+
+/* Hidden template containers */
+.ar-rr__modal-tpl {
+	display: none;
+}
+
+/* ── Overlay ─────────────────────────────────────────────────────────────── */
+
+.ar-rr__modal-overlay {
+	position: fixed;
+	inset: 0;
+	z-index: 9999;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: 24px;
+	box-sizing: border-box;
+	opacity: 0;
+	visibility: hidden;
+	pointer-events: none;
+	transition: opacity 0.25s ease, visibility 0.25s ease;
+}
+
+/* Keep in DOM for transition */
+.ar-rr__modal-overlay[hidden] {
+	display: flex !important;
+}
+
+.ar-rr__modal-overlay.is-open {
+	opacity: 1;
+	visibility: visible;
+	pointer-events: auto;
+}
+
+/* ── Backdrop ────────────────────────────────────────────────────────────── */
+
+.ar-rr__modal-backdrop {
+	position: absolute;
+	inset: 0;
+	background: rgba(255, 255, 255, 0.72);
+	backdrop-filter: blur(12px);
+	-webkit-backdrop-filter: blur(12px);
+}
+
+/* ── Modal panel ─────────────────────────────────────────────────────────── */
+
+.ar-rr__modal-panel {
+	position: relative;
+	z-index: 1;
+	background: #ffffff;
+	border-radius: 20px;
+	width: 100%;
+	max-width: 760px;
+	max-height: calc(100vh - 48px);
+	overflow-y: auto;
+	box-shadow: 0 24px 64px rgba(0, 0, 0, 0.10), 0 4px 16px rgba(0, 0, 0, 0.06);
+	box-sizing: border-box;
+	transform: scale(0.96) translateY(8px);
+	transition: transform 0.25s ease;
+}
+
+.ar-rr__modal-overlay.is-open .ar-rr__modal-panel {
+	transform: scale(1) translateY(0);
+}
+
+/* ── Close button ────────────────────────────────────────────────────────── */
+
+.ar-rr__modal-close {
+	position: absolute;
+	top: 24px;
+	right: 24px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 40px;
+	height: 40px;
+	padding: 0;
+	border: none;
+	border-radius: 50%;
+	background: #F3F3F3;
+	color: #01303A;
+	cursor: pointer;
+	flex-shrink: 0;
+	transition: background 0.2s ease, color 0.2s ease;
+	z-index: 2;
+}
+
+.ar-rr__modal-close:hover {
+	background: #01303A;
+	color: #ffffff;
+}
+
+.ar-rr__modal-close:focus-visible {
+	outline: 2px solid #C1000F;
+	outline-offset: 3px;
+}
+
+/* ── Modal inner ─────────────────────────────────────────────────────────── */
+
+.ar-rr__modal-inner {
+	padding: 56px 56px 64px;
+}
+
+/* ── Modal title ─────────────────────────────────────────────────────────── */
+
+.ar-rr__modal-title {
+	margin: 0;
+	color: #000000;
+	font-family: 'Nunito Sans', sans-serif;
+	font-size: 48px;
+	font-weight: 400;
+	line-height: 64px;
+	letter-spacing: 0.014px;
+}
+
+/* ── Divider ─────────────────────────────────────────────────────────────── */
+
+.ar-rr__modal-divider {
+	height: 1px;
+	background: #000000;
+	margin: 50px 0;
+}
+
+/* ── Modal body copy ─────────────────────────────────────────────────────── */
+
+.ar-rr__modal-body {
+	color: #000000;
+	font-family: 'Nunito Sans', sans-serif;
+	font-size: 18px;
+	font-weight: 400;
+	line-height: 27px;
+}
+
+.ar-rr__modal-body p {
+	margin: 0 0 18px;
+}
+
+.ar-rr__modal-body p:last-child {
+	margin-bottom: 0;
+}
+
+.ar-rr__modal-body ul,
+.ar-rr__modal-body ol {
+	margin: 0 0 18px;
+	padding-left: 24px;
+}
+
+.ar-rr__modal-body li {
+	margin-bottom: 8px;
+}
+
+/* ── Body scroll lock ────────────────────────────────────────────────────── */
+
+body.ar-rr-modal-open {
+	overflow: hidden;
+}
+
+/* ── Responsive ──────────────────────────────────────────────────────────── */
+
+@media (max-width: 1024px) {
+	.ar-rr-inner {
+		padding-left: 64px;
+		padding-right: 64px;
+	}
+
+	.ar-rr__heading {
+		font-size: 38px;
+		line-height: 48px;
+		margin-bottom: 40px;
+	}
+
+	.ar-rr__modal-inner {
+		padding: 48px 40px 56px;
+	}
+
+	.ar-rr__modal-title {
+		font-size: 36px;
+		line-height: 48px;
+	}
+}
+
+@media (max-width: 768px) {
+	.ar-rr-section {
+		padding-top: 80px;
+		padding-bottom: 96px;
+	}
+
+	.ar-rr-inner {
+		padding-left: 24px;
+		padding-right: 24px;
+	}
+
+	.ar-rr__heading {
+		font-size: 28px;
+		line-height: 38px;
+		margin-bottom: 32px;
+	}
+
+	/* Tablet: 2 columns */
+	.ar-rr__grid {
+		grid-template-columns: repeat(2, 1fr) !important;
+	}
+
+	.ar-rr__card {
+		padding: 32px 28px 28px;
+	}
+
+	.ar-rr__card-title {
+		font-size: 24px;
+		line-height: 32px;
+	}
+
+	.ar-rr__card-teaser {
+		font-size: 16px;
+		line-height: 25px;
+	}
+}
+
+@media (max-width: 480px) {
+	.ar-rr-section {
+		padding-top: 64px;
+		padding-bottom: 72px;
+	}
+
+	/* Mobile: 1 column */
+	.ar-rr__grid {
+		grid-template-columns: 1fr !important;
+	}
+
+	.ar-rr__card {
+		padding: 28px 24px 24px;
+	}
+}
+
+@media (max-width: 640px) {
+	.ar-rr__modal-inner {
+		padding: 48px 28px 48px;
+	}
+
+	.ar-rr__modal-title {
+		font-size: 28px;
+		line-height: 38px;
+	}
+
+	.ar-rr__modal-divider {
+		margin: 32px 0;
+	}
+
+	.ar-rr__modal-body {
+		font-size: 16px;
+		line-height: 25px;
+	}
+}

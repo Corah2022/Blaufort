@@ -1,0 +1,285 @@
+/**
+ * Aradel Cookie Consent
+ * - Quick toggle expand row
+ * - Full settings panel (accordion)
+ * - localStorage: aradel_consent
+ * - Google Consent Mode v2
+ */
+(function () {
+  'use strict';
+
+  const STORAGE_KEY = 'aradel_consent';
+  const CATEGORIES  = ['functional', 'analytics', 'performance', 'advertisement'];
+
+  function defaultConsent() {
+    const obj = { necessary: true, version: 1, timestamp: Date.now() };
+    CATEGORIES.forEach(function (c) { obj[c] = false; });
+    return obj;
+  }
+
+  function loadConsent() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) return Object.assign(defaultConsent(), JSON.parse(raw));
+    } catch (_) {}
+    return null;
+  }
+
+  function saveConsent(obj) {
+    obj.timestamp = Date.now();
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(obj)); } catch (_) {}
+  }
+
+  // GCM defaults — run immediately before DOM
+  window.dataLayer = window.dataLayer || [];
+  function gtag() { window.dataLayer.push(arguments); }
+  gtag('consent', 'default', {
+    analytics_storage:       'denied',
+    ad_storage:              'denied',
+    ad_user_data:            'denied',
+    ad_personalization:      'denied',
+    functionality_storage:   'denied',
+    personalization_storage: 'denied',
+    security_storage:        'granted',
+    wait_for_update:         500,
+  });
+
+  function pushGCM(consent) {
+    gtag('consent', 'update', {
+      analytics_storage:       consent.analytics     ? 'granted' : 'denied',
+      ad_storage:              consent.advertisement ? 'granted' : 'denied',
+      ad_user_data:            consent.advertisement ? 'granted' : 'denied',
+      ad_personalization:      consent.advertisement ? 'granted' : 'denied',
+      functionality_storage:   consent.functional    ? 'granted' : 'denied',
+      personalization_storage: consent.functional    ? 'granted' : 'denied',
+      security_storage:        'granted',
+    });
+  }
+
+  // All DOM work inside this function
+  function domReady() {
+
+    var banner       = document.getElementById('ar-cookie-banner');
+    var quickRow     = document.getElementById('ar-ck-quick-row');
+    var panel        = document.getElementById('ar-cookie-panel');
+    var overlay      = document.getElementById('ar-ck-overlay');
+    var panelClose   = document.getElementById('ar-ck-panel-close');
+    var btnChange    = document.getElementById('ar-ck-change-settings');
+    var btnRejectBar = document.getElementById('ar-ck-reject-optional');
+    var btnAcceptBar = document.getElementById('ar-ck-accept-close');
+    var btnOpenFull  = document.getElementById('ar-ck-open-settings');
+    var btnSavePrefs = document.getElementById('ar-ck-save-prefs');
+    var btnRejectAll = document.getElementById('ar-ck-reject-all');
+    var btnSavePanel = document.getElementById('ar-ck-save-panel');
+    var btnAcceptAll = document.getElementById('ar-ck-accept-all');
+    var introEl      = document.getElementById('ar-ck-intro-text');
+    var bannerTextEl = document.getElementById('ar-ck-banner-text');
+
+    if (!banner || !panel || !quickRow) {
+      console.warn('Aradel Cookie: core elements not found.');
+      return;
+    }
+
+    // Populate text
+    var data = window.arCookieData || {};
+    if (bannerTextEl && data.bannerText) {
+      var text = data.bannerText;
+      if (data.policyUrl) {
+        text = text.replace(/(cookie policy)/i, '<a href="' + data.policyUrl + '" target="_blank" rel="noopener">$1</a>');
+      }
+      bannerTextEl.innerHTML = text;
+    }
+    if (introEl && data.introText) {
+      var paras = data.introText.split(/\n\n+/).map(function (p) {
+        return '<p>' + p.replace(/\n/g, '<br>') + '</p>';
+      }).join('');
+      introEl.innerHTML = paras;
+    }
+
+    // Quick row helpers
+    function getQuickCheckbox(cat) {
+      return banner.querySelector('input[name="ack_' + cat + '"]');
+    }
+
+    function syncQuickRow(consent) {
+      CATEGORIES.forEach(function (cat) {
+        var inp = getQuickCheckbox(cat);
+        if (!inp) return;
+        var item  = inp.closest('.ar-ck-quick__item');
+        var check = item && item.querySelector('.ar-ck-quick__check');
+        inp.checked = !!consent[cat];
+        if (check) check.classList.toggle('ar-ck-quick__check--checked', !!consent[cat]);
+      });
+    }
+
+    banner.querySelectorAll('.ar-ck-quick__item input[type="checkbox"]:not(:disabled)').forEach(function (inp) {
+      inp.addEventListener('change', function () {
+        var item  = inp.closest('.ar-ck-quick__item');
+        var check = item && item.querySelector('.ar-ck-quick__check');
+        if (check) check.classList.toggle('ar-ck-quick__check--checked', inp.checked);
+      });
+    });
+
+    // Panel toggle helpers
+    var panelToggles = panel.querySelectorAll('.ar-ck-toggle input[type="checkbox"]');
+
+    function syncPanelToggles(consent) {
+      panelToggles.forEach(function (inp) {
+        var cat = inp.getAttribute('data-category');
+        if (cat) inp.checked = !!consent[cat];
+      });
+    }
+
+    panelToggles.forEach(function (inp) {
+      inp.addEventListener('click', function (e) { e.stopPropagation(); });
+      var wrap = inp.closest('.ar-ck-toggle');
+      if (wrap) wrap.addEventListener('click', function (e) { e.stopPropagation(); });
+    });
+
+    // Consent builders
+    function consentFromPanel() {
+      var obj = defaultConsent();
+      panelToggles.forEach(function (inp) {
+        var cat = inp.getAttribute('data-category');
+        if (cat) obj[cat] = inp.checked;
+      });
+      return obj;
+    }
+
+    function consentFromQuickRow() {
+      var obj = defaultConsent();
+      CATEGORIES.forEach(function (cat) {
+        var inp = getQuickCheckbox(cat);
+        if (inp) obj[cat] = inp.checked;
+      });
+      return obj;
+    }
+
+    function buildAcceptAll() {
+      var obj = defaultConsent();
+      CATEGORIES.forEach(function (c) { obj[c] = true; });
+      return obj;
+    }
+
+    // Banner show/hide
+    function showBanner(consent) {
+      syncQuickRow(consent || defaultConsent());
+      banner.hidden = false;
+      void banner.offsetHeight;
+      banner.classList.add('is-visible');
+    }
+
+    function hideBanner() {
+      banner.classList.remove('is-visible');
+      setTimeout(function () { banner.hidden = true; }, 400);
+    }
+
+    // Quick row expand/collapse
+    function expandQuickRow() {
+      quickRow.hidden = false;
+      void quickRow.offsetHeight;
+      quickRow.classList.add('is-open');
+      if (btnChange) btnChange.setAttribute('aria-expanded', 'true');
+    }
+
+    function collapseQuickRow() {
+      quickRow.classList.remove('is-open');
+      setTimeout(function () { quickRow.hidden = true; }, 330);
+      if (btnChange) btnChange.setAttribute('aria-expanded', 'false');
+    }
+
+    // Panel open/close
+    function openPanel(consent) {
+      syncPanelToggles(consent || loadConsent() || defaultConsent());
+      panel.hidden = false;
+      void panel.offsetHeight;
+      panel.classList.add('is-open');
+      document.body.style.overflow = 'hidden';
+      if (panelClose) panelClose.focus();
+      document.addEventListener('keydown', handlePanelKey);
+    }
+
+    function closePanel() {
+      panel.classList.remove('is-open');
+      setTimeout(function () { panel.hidden = true; }, 300);
+      document.body.style.overflow = '';
+      document.removeEventListener('keydown', handlePanelKey);
+      if (!banner.hidden && btnChange) btnChange.focus();
+    }
+
+    function handlePanelKey(e) {
+      if (e.key === 'Escape') { closePanel(); return; }
+      if (e.key === 'Tab') {
+        var focusable = Array.from(panel.querySelectorAll('button:not([disabled]), input:not([disabled]), [tabindex="0"]'));
+        if (!focusable.length) return;
+        var first = focusable[0], last = focusable[focusable.length - 1];
+        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+      }
+    }
+
+    // Accordion
+    panel.querySelectorAll('.ar-ck-acc__head').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var body     = btn.nextElementSibling;
+        var expanded = btn.getAttribute('aria-expanded') === 'true';
+        btn.setAttribute('aria-expanded', String(!expanded));
+        if (body) body.hidden = expanded;
+      });
+    });
+
+    // Apply and close
+    function applyAndClose(consent) {
+      saveConsent(consent);
+      pushGCM(consent);
+      hideBanner();
+      closePanel();
+      collapseQuickRow();
+    }
+
+    function rejectOptional(e) {
+      e.preventDefault();
+      applyAndClose(defaultConsent());
+    }
+
+    // Wire up buttons
+    if (btnAcceptBar) btnAcceptBar.addEventListener('click', function (e) { e.preventDefault(); applyAndClose(buildAcceptAll()); });
+    if (btnRejectBar) btnRejectBar.addEventListener('click', rejectOptional);
+    if (btnChange)    btnChange.addEventListener('click', function (e) {
+      e.preventDefault();
+      openPanel(loadConsent() || defaultConsent());
+    });
+    if (btnOpenFull)  btnOpenFull.addEventListener('click', function (e) { e.preventDefault(); openPanel(loadConsent() || defaultConsent()); });
+    if (btnSavePrefs) btnSavePrefs.addEventListener('click', function (e) { e.preventDefault(); applyAndClose(consentFromQuickRow()); });
+    if (overlay)      overlay.addEventListener('click', closePanel);
+    if (panelClose)   panelClose.addEventListener('click', closePanel);
+    if (btnRejectAll) btnRejectAll.addEventListener('click', rejectOptional);
+    if (btnSavePanel) btnSavePanel.addEventListener('click', function (e) { e.preventDefault(); applyAndClose(consentFromPanel()); });
+    if (btnAcceptAll) btnAcceptAll.addEventListener('click', function (e) { e.preventDefault(); applyAndClose(buildAcceptAll()); });
+
+    document.querySelectorAll('.ar-ck-reopen').forEach(function (btn) {
+      btn.addEventListener('click', function (e) {
+        e.preventDefault();
+        var current = loadConsent() || defaultConsent();
+        showBanner(current);
+        openPanel(current);
+      });
+    });
+
+    // Init
+    var saved = loadConsent();
+    if (saved) {
+      pushGCM(saved);
+    } else {
+      setTimeout(function () { showBanner(null); }, 300);
+    }
+
+  } // end domReady
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', domReady);
+  } else {
+    domReady();
+  }
+
+})();

@@ -1,0 +1,472 @@
+/* ==========================================================================
+   Aradel Recruitment Notice — aradel-recruitment-notice.css
+   Scoped entirely to .ar-recruit-notice-section and
+   .ar-recruit-notice__modal-overlay
+   ========================================================================== */
+
+/* ── Box-sizing reset ───────────────────────────────────────────────────────*/
+.ar-recruit-notice-section *,
+.ar-recruit-notice-section *::before,
+.ar-recruit-notice-section *::after,
+.ar-recruit-notice__modal-overlay *,
+.ar-recruit-notice__modal-overlay *::before,
+.ar-recruit-notice__modal-overlay *::after {
+    box-sizing: border-box;
+}
+
+/* ── Outer section wrapper — carries standard site padding ──────────────────*/
+.ar-recruit-notice-section {
+    width: 100%;
+    font-family: 'Nunito Sans', sans-serif;
+}
+
+/* ── Inner container — max-width + standard L/R padding + bottom padding ────*/
+.ar-recruit-notice-inner {
+    max-width: 1440px;
+    margin: 0 auto;
+    padding: 0 112px 96px;
+}
+
+@media (max-width: 1024px) {
+    .ar-recruit-notice-inner {
+        padding: 0 64px 72px;
+    }
+}
+
+@media (max-width: 640px) {
+    .ar-recruit-notice-inner {
+        padding: 0 24px 48px;
+    }
+}
+
+/* ── Card ───────────────────────────────────────────────────────────────────*/
+.ar-recruit-notice__card {
+    border-radius: 20px;
+    padding: 56px;
+}
+
+.ar-recruit-notice__card--gradient {
+    background-color: transparent;
+}
+
+.ar-recruit-notice__card--light-text .ar-recruit-notice__body {
+    color: rgba(255, 255, 255, 0.88);
+}
+
+.ar-recruit-notice__card--light-text .ar-recruit-notice__support {
+    color: rgba(255, 255, 255, 0.74);
+}
+
+@media (max-width: 1024px) {
+    .ar-recruit-notice__card {
+        padding: 40px;
+    }
+}
+
+@media (max-width: 640px) {
+    .ar-recruit-notice__card {
+        padding: 28px;
+    }
+}
+
+/* ── Heading ────────────────────────────────────────────────────────────────*/
+.ar-recruit-notice__heading {
+    margin: 0 0 35px;
+    font-family: 'Nunito Sans', sans-serif;
+    font-size: 32px;
+    font-weight: 700;
+    line-height: 1.2;
+    letter-spacing: 0.01px;
+}
+
+@media (max-width: 1024px) {
+    .ar-recruit-notice__heading {
+        font-size: 32px;
+        margin-bottom: 28px;
+    }
+}
+
+@media (max-width: 640px) {
+    .ar-recruit-notice__heading {
+        font-size: 24px;
+        margin-bottom: 20px;
+    }
+}
+
+/* ── Body paragraph ─────────────────────────────────────────────────────────*/
+.ar-recruit-notice__body {
+    margin: 0;
+    color: #000000;
+    font-family: 'Nunito Sans', sans-serif;
+    font-size: 18px;
+    font-weight: 400;
+    line-height: 27px;
+    text-align: justify;
+}
+
+@media (max-width: 640px) {
+    .ar-recruit-notice__body {
+        font-size: 16px;
+        line-height: 25px;
+        text-align: left;
+    }
+}
+
+/* ── Optional support note ──────────────────────────────────────────────────*/
+.ar-recruit-notice__support {
+    margin: 16px 0 0;
+    color: #555555;
+    font-family: 'Nunito Sans', sans-serif;
+    font-size: 15px;
+    font-weight: 400;
+    line-height: 22px;
+}
+
+/* ── Action row ─────────────────────────────────────────────────────────────*/
+.ar-recruit-notice__actions {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 32px;
+    margin-top: 39px;
+}
+
+@media (max-width: 1024px) {
+    .ar-recruit-notice__actions {
+        gap: 24px;
+        margin-top: 32px;
+    }
+}
+
+@media (max-width: 640px) {
+    .ar-recruit-notice__actions {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 20px;
+        margin-top: 28px;
+    }
+}
+
+/* ── Trigger wrapper (span[role="button"]) ──────────────────────────────────*/
+.ar-recruit-notice__trigger {
+    display: inline-block;
+    cursor: pointer;
+}
+
+/* ==========================================================================
+   MODAL SYSTEM
+   Mirrors the ESG Pillars modal pattern exactly.
+   ========================================================================== */
+
+/* ── Overlay ────────────────────────────────────────────────────────────────*/
+.ar-recruit-notice__modal-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition: opacity 0.25s ease, visibility 0.25s ease;
+}
+
+.ar-recruit-notice__modal-overlay[hidden] {
+    display: flex !important;
+}
+
+.ar-recruit-notice__modal-overlay.is-open {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+}
+
+/* ── Backdrop ───────────────────────────────────────────────────────────────*/
+.ar-recruit-notice__modal-backdrop {
+    position: absolute;
+    inset: 0;
+    background: rgba(255, 255, 255, 0.72);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+}
+
+/* ── Panel ──────────────────────────────────────────────────────────────────*/
+.ar-recruit-notice__modal-panel {
+    position: relative;
+    z-index: 1;
+    background: #ffffff;
+    border-radius: 20px;
+    width: 100%;
+    max-width: 760px;
+    max-height: calc(100vh - 48px);
+    overflow-y: auto;
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.10), 0 4px 16px rgba(0, 0, 0, 0.06);
+
+    transform: scale(0.96) translateY(8px);
+    transition: transform 0.25s ease;
+}
+
+.ar-recruit-notice__modal-overlay.is-open .ar-recruit-notice__modal-panel {
+    transform: scale(1) translateY(0);
+}
+
+/* ── Close button ───────────────────────────────────────────────────────────*/
+.ar-recruit-notice__modal-close {
+    position: absolute;
+    top: 24px;
+    right: 24px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    background: #F3F3F3;
+    color: #01303A;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background 0.2s ease, color 0.2s ease;
+    z-index: 2;
+}
+
+.ar-recruit-notice__modal-close:hover {
+    background: #01303A;
+    color: #ffffff;
+}
+
+.ar-recruit-notice__modal-close:focus-visible {
+    outline: 2px solid #C1000F;
+    outline-offset: 3px;
+}
+
+/* ── Modal inner ────────────────────────────────────────────────────────────*/
+.ar-recruit-notice__modal-inner {
+    padding: 56px 56px 64px;
+}
+
+@media (max-width: 1024px) {
+    .ar-recruit-notice__modal-inner {
+        padding: 48px 40px 56px;
+    }
+}
+
+@media (max-width: 640px) {
+    .ar-recruit-notice__modal-inner {
+        padding: 48px 28px 48px;
+    }
+}
+
+/* ── Modal title ────────────────────────────────────────────────────────────*/
+.ar-recruit-notice__modal-title {
+    margin: 0;
+    color: #000000;
+    font-family: 'Nunito Sans', sans-serif;
+    font-size: 48px;
+    font-weight: 400;
+    line-height: 64px;
+    letter-spacing: 0.014px;
+}
+
+@media (max-width: 1024px) {
+    .ar-recruit-notice__modal-title {
+        font-size: 36px;
+        line-height: 48px;
+    }
+}
+
+@media (max-width: 640px) {
+    .ar-recruit-notice__modal-title {
+        font-size: 28px;
+        line-height: 38px;
+    }
+}
+
+/* ── Divider ────────────────────────────────────────────────────────────────*/
+.ar-recruit-notice__modal-divider {
+    height: 1px;
+    background: #000000;
+    margin: 50px 0;
+}
+
+@media (max-width: 640px) {
+    .ar-recruit-notice__modal-divider {
+        margin: 32px 0;
+    }
+}
+
+/* ── Modal body ─────────────────────────────────────────────────────────────*/
+.ar-recruit-notice__modal-body {
+    color: #000000;
+    font-family: 'Nunito Sans', sans-serif;
+    font-size: 18px;
+    font-weight: 400;
+    line-height: 27px;
+}
+
+/* ── Modal intro paragraph ──────────────────────────────────────────────────*/
+.ar-recruit-notice__modal-intro {
+    margin: 0 0 40px;
+    text-align: justify;
+}
+
+@media (max-width: 640px) {
+    .ar-recruit-notice__modal-intro {
+        font-size: 16px;
+        line-height: 25px;
+        text-align: left;
+        margin-bottom: 28px;
+    }
+}
+
+/* ── Hiring Process steps (numbered ol) ─────────────────────────────────────*/
+.ar-recruit-notice__steps {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    counter-reset: rn-step;
+}
+
+.ar-recruit-notice__step {
+    counter-increment: rn-step;
+    display: flex;
+    gap: 20px;
+    padding: 28px 0;
+    border-bottom: 1px solid #E5E5E5;
+}
+
+.ar-recruit-notice__step:first-child {
+    padding-top: 0;
+}
+
+.ar-recruit-notice__step:last-child {
+    border-bottom: none;
+    padding-bottom: 0;
+}
+
+/* Number badge */
+.ar-recruit-notice__step::before {
+    content: counter(rn-step);
+    flex-shrink: 0;
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    background: #01303A;
+    color: #ffffff;
+    font-family: 'Nunito Sans', sans-serif;
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 36px;
+    text-align: center;
+    margin-top: 2px;
+}
+
+.ar-recruit-notice__step-title {
+    display: block;
+    font-weight: 700;
+    font-size: 16px;
+    line-height: 24px;
+    margin-bottom: 6px;
+    color: #000000;
+}
+
+.ar-recruit-notice__step-desc {
+    display: block;
+    font-size: 16px;
+    line-height: 24px;
+    color: #333333;
+}
+
+@media (max-width: 640px) {
+    .ar-recruit-notice__step {
+        gap: 16px;
+        padding: 20px 0;
+    }
+
+    .ar-recruit-notice__step::before {
+        width: 30px;
+        height: 30px;
+        line-height: 30px;
+        font-size: 13px;
+    }
+
+    .ar-recruit-notice__step-title,
+    .ar-recruit-notice__step-desc {
+        font-size: 15px;
+        line-height: 22px;
+    }
+}
+
+/* ── Fraud Notice list ───────────────────────────────────────────────────────*/
+.ar-recruit-notice__fraud-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.ar-recruit-notice__fraud-list li {
+    position: relative;
+    padding: 20px 0 20px 24px;
+    border-bottom: 1px solid #E5E5E5;
+    font-size: 16px;
+    line-height: 25px;
+    color: #000000;
+}
+
+.ar-recruit-notice__fraud-list li:first-child {
+    padding-top: 0;
+}
+
+.ar-recruit-notice__fraud-list li:last-child {
+    border-bottom: none;
+    padding-bottom: 0;
+}
+
+/* Custom bullet */
+.ar-recruit-notice__fraud-list li::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 30px;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #01303A;
+}
+
+.ar-recruit-notice__fraud-list li:first-child::before {
+    top: 10px;
+}
+
+@media (max-width: 640px) {
+    .ar-recruit-notice__modal-body {
+        font-size: 16px;
+        line-height: 25px;
+    }
+
+    .ar-recruit-notice__fraud-list li {
+        padding: 16px 0 16px 20px;
+        font-size: 15px;
+        line-height: 23px;
+    }
+
+    .ar-recruit-notice__fraud-list li::before {
+        top: 25px;
+        width: 5px;
+        height: 5px;
+    }
+
+    .ar-recruit-notice__fraud-list li:first-child::before {
+        top: 8px;
+    }
+}
+
+/* ── Body scroll lock ───────────────────────────────────────────────────────*/
+body.ar-recruit-modal-open {
+    overflow: hidden;
+}

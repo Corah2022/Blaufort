@@ -1,0 +1,135 @@
+/* -------------------------------------------------------------------
+   Aradel Policies List
+   BEM root: .ar-policies-list
+   Modifiers: --grey (main page), --white (widget)
+------------------------------------------------------------------- */
+
+/* ── Base list ─────────────────────────────────────────────────── */
+
+.ar-policies-list {
+  box-sizing: border-box;
+  width: 100%;
+}
+
+.ar-policies-list__list {
+  list-style: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+/* Each row: title left, action right, vertically centred */
+.ar-policies-list__list .ar-policies-list__item {
+  display: flex !important;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+
+  /* Divider below every row except the last */
+  border-bottom: 2px solid #CDCDCD !important;
+  padding: 28px 0 !important;
+
+  /* Reset anything Bricks injects */
+  margin: 0 !important;
+}
+
+.ar-policies-list__list .ar-policies-list__item:first-child {
+  padding-top: 0 !important;
+}
+
+.ar-policies-list__list .ar-policies-list__item--last {
+  border-bottom: none !important;
+  padding-bottom: 0 !important;
+}
+
+/* ── Title ──────────────────────────────────────────────────────── */
+
+.ar-policies-list__title {
+  font-family: "Nunito Sans", sans-serif;
+  font-size: 20px;
+  font-style: normal;
+  font-weight: 600;
+  line-height: 32px;
+  letter-spacing: 0.006px;
+  color: #000;
+  flex: 1 1 auto;
+}
+
+/* ── Download action ────────────────────────────────────────────── */
+
+.ar-policies-list__action {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+}
+
+/* Force black colour on the ar_action anchor */
+.ar-policies-list__action .ar-action {
+  color: #000;
+  font-family: "Nunito Sans", sans-serif;
+}
+
+/* ── Context modifier: GREY (main Our Policies page) ───────────── */
+
+.ar-policies-list--grey {
+  background: #EFEFEF;
+  border-radius: 20px;
+  max-width: 1440px;
+  margin-left: auto;
+  margin-right: auto;
+  padding-top: 64px;
+  padding-bottom: 64px;
+  padding-left: 112px;
+  padding-right: 112px;
+}
+
+/* ── Context modifier: WHITE (widget / other pages) ────────────── */
+
+.ar-policies-list--white {
+  background: transparent;
+  padding: 0;
+}
+
+/* ── Responsive — Tablet (≤ 1024px) ────────────────────────────── */
+
+@media (max-width: 1024px) {
+  .ar-policies-list--grey {
+    padding-top: 48px !important;
+    padding-bottom: 48px !important;
+    padding-left: 64px !important;
+    padding-right: 64px !important;
+  }
+
+  .ar-policies-list__title {
+    font-size: 20px;
+    line-height: 28px;
+  }
+}
+
+/* ── Responsive — Mobile (≤ 640px) ─────────────────────────────── */
+
+@media (max-width: 640px) {
+  .ar-policies-list--grey {
+    padding-top: 32px !important;
+    padding-bottom: 32px !important;
+    padding-left: 24px !important;
+    padding-right: 24px !important;
+    border-radius: 16px;
+  }
+
+  /* Stack: title above, action below */
+  .ar-policies-list__list .ar-policies-list__item {
+    flex-direction: column !important;
+    align-items: flex-start;
+    gap: 16px;
+    padding: 20px 0 !important;
+  }
+
+  .ar-policies-list__list .ar-policies-list__item:first-child {
+    padding-top: 0 !important;
+  }
+
+  .ar-policies-list__title {
+    font-size: 18px;
+    line-height: 24px;
+  }
+}

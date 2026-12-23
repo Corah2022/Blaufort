@@ -1,0 +1,443 @@
+/**
+ * Aradel — Shared Layer
+ * File: aradel-shared/assets/aradel-shared.js
+ *
+ * Two independent IIFE systems:
+ *
+ *   1. Accordion  (.ar-acc__list)
+ *      ARIA-safe expand/collapse. One item open at a time per list.
+ *      Uses measured height animation for smoother open/close handoff.
+ *
+ *   2. Anchor Rail  ([data-ar-rail])
+ *      IntersectionObserver drives active tab state as sections scroll
+ *      into the viewport. Smooth-scrolls to targets on click.
+ *      Mobile: scrolls the active tab into view inside the rail track.
+ *
+ * Both systems:
+ *   - respect prefers-reduced-motion
+ *   - are scoped — no global variable leakage
+ *   - use progressive enhancement — page still works without JS
+ *   - initialise on DOMContentLoaded (or immediately if already ready)
+ */
+
+
+/* =============================================================
+   1. ACCORDION
+   ============================================================= */
+
+( function () {
+    'use strict';
+
+    var prefersReduced = window.matchMedia( '(prefers-reduced-motion: reduce)' ).matches;
+    var TRANSITION_MS  = prefersReduced ? 0 : 350;
+    var panelAnimations = new WeakMap();
+
+    function initAccordion( list ) {
+        var triggers = list.querySelectorAll( '.ar-acc__trigger' );
+        if ( ! triggers.length ) return;
+
+        triggers.forEach( function ( trigger ) {
+            syncItemState( trigger );
+        } );
+
+        triggers.forEach( function ( trigger ) {
+            trigger.addEventListener( 'click', function () {
+                var item  = trigger.closest( '.ar-acc__item' );
+                var panel = document.getElementById( trigger.getAttribute( 'aria-controls' ) );
+                if ( ! item || ! panel ) return;
+
+                var isOpen = item.classList.contains( 'is-open' );
+
+                // Close all open items in this list first
+                triggers.forEach( function ( t ) {
+                    var currentItem  = t.closest( '.ar-acc__item' );
+                    var currentPanel = document.getElementById( t.getAttribute( 'aria-controls' ) );
+                    if ( currentItem && currentItem.classList.contains( 'is-open' ) ) {
+                        closeItem( t, currentItem, currentPanel );
+                    }
+                } );
+
+                // Open the clicked item if it was closed
+                if ( ! isOpen ) {
+                    openItem( trigger, item, panel );
+                }
+            } );
+        } );
+    }
+
+    function syncItemState( trigger ) {
+        var item  = trigger.closest( '.ar-acc__item' );
+        var panel = document.getElementById( trigger.getAttribute( 'aria-controls' ) );
+        var isOpen;
+
+        if ( ! item || ! panel ) return;
+
+        isOpen = item.classList.contains( 'is-open' ) || trigger.getAttribute( 'aria-expanded' ) === 'true';
+
+        trigger.setAttribute( 'aria-expanded', isOpen ? 'true' : 'false' );
+
+        if ( isOpen ) {
+            item.classList.add( 'is-open' );
+            panel.removeAttribute( 'hidden' );
+            panel.style.height = 'auto';
+            return;
+        }
+
+        item.classList.remove( 'is-open' );
+        panel.setAttribute( 'hidden', '' );
+        panel.style.height = '0px';
+    }
+
+    function openItem( trigger, item, panel ) {
+        var startHeight;
+        var endHeight;
+
+        clearPanelAnimation( panel );
+
+        if ( prefersReduced ) {
+            item.classList.add( 'is-open' );
+            trigger.setAttribute( 'aria-expanded', 'true' );
+            panel.removeAttribute( 'hidden' );
+            panel.style.height = 'auto';
+            return;
+        }
+
+        panel.removeAttribute( 'hidden' );
+        item.classList.add( 'is-open' );
+        trigger.setAttribute( 'aria-expanded', 'true' );
+
+        startHeight = panel.getBoundingClientRect().height;
+        endHeight   = panel.scrollHeight;
+
+        if ( endHeight === startHeight ) {
+            panel.style.height = 'auto';
+            return;
+        }
+
+        panel.style.height = startHeight + 'px';
+        panel.getBoundingClientRect();
+
+        runPanelAnimation( panel, endHeight, function () {
+            panel.style.height = 'auto';
+        } );
+    }
+
+    function closeItem( trigger, item, panel ) {
+        var startHeight;
+
+        clearPanelAnimation( panel );
+
+        if ( prefersReduced ) {
+            item.classList.remove( 'is-open' );
+            trigger.setAttribute( 'aria-expanded', 'false' );
+            panel.style.height = '0px';
+            panel.setAttribute( 'hidden', '' );
+            return;
+        }
+
+        startHeight = panel.getBoundingClientRect().height || panel.scrollHeight;
+
+        item.classList.remove( 'is-open' );
+        trigger.setAttribute( 'aria-expanded', 'false' );
+
+        if ( ! startHeight ) {
+            panel.style.height = '0px';
+            panel.setAttribute( 'hidden', '' );
+            return;
+        }
+
+        panel.removeAttribute( 'hidden' );
+        panel.style.height = startHeight + 'px';
+        panel.getBoundingClientRect();
+
+        runPanelAnimation( panel, 0, function () {
+            panel.style.height = '0px';
+            panel.setAttribute( 'hidden', '' );
+        } );
+    }
+
+    function runPanelAnimation( panel, nextHeight, onComplete ) {
+        var animation = {
+            complete: null,
+            frameId:  null,
+            timeoutId: null,
+            onTransitionEnd: null,
+        };
+
+        animation.complete = function () {
+            if ( ! panelAnimations.has( panel ) || panelAnimations.get( panel ) !== animation ) {
+                return;
+            }
+
+            panel.removeEventListener( 'transitionend', animation.onTransitionEnd );
+            panel.removeEventListener( 'transitioncancel', animation.onTransitionEnd );
+            clearTimeout( animation.timeoutId );
+            panelAnimations.delete( panel );
+            onComplete();
+        };
+
+        animation.onTransitionEnd = function ( event ) {
+            if ( event && ( event.target !== panel || event.propertyName !== 'height' ) ) {
+                return;
+            }
+
+            animation.complete();
+        };
+
+        animation.frameId = window.requestAnimationFrame( function () {
+            panel.style.height = nextHeight + 'px';
+        } );
+
+        animation.timeoutId = window.setTimeout( animation.complete, TRANSITION_MS + 80 );
+
+        panel.addEventListener( 'transitionend', animation.onTransitionEnd );
+        panel.addEventListener( 'transitioncancel', animation.onTransitionEnd );
+        panelAnimations.set( panel, animation );
+    }
+
+    function clearPanelAnimation( panel ) {
+        var animation = panelAnimations.get( panel );
+
+        if ( ! animation ) return;
+
+        window.cancelAnimationFrame( animation.frameId );
+        window.clearTimeout( animation.timeoutId );
+        panel.removeEventListener( 'transitionend', animation.onTransitionEnd );
+        panel.removeEventListener( 'transitioncancel', animation.onTransitionEnd );
+        panelAnimations.delete( panel );
+    }
+
+    function init() {
+        document.querySelectorAll( '.ar-acc__list' ).forEach( initAccordion );
+    }
+
+    if ( document.readyState === 'loading' ) {
+        document.addEventListener( 'DOMContentLoaded', init );
+    } else {
+        init();
+    }
+
+}() );
+
+
+/* =============================================================
+   2. ANCHOR RAIL
+   ============================================================= */
+
+( function () {
+    'use strict';
+
+    var prefersReduced = window.matchMedia( '(prefers-reduced-motion: reduce)' ).matches;
+    var resizeScheduled = false;
+    var rails = [];
+    var responsiveRailHelper = window.AradelResponsiveRail;
+
+    if ( ! responsiveRailHelper ) {
+        responsiveRailHelper = ( function () {
+            function stripCloneIds( clone ) {
+                clone.querySelectorAll( '[id]' ).forEach( function ( element ) {
+                    element.removeAttribute( 'id' );
+                } );
+            }
+
+            function measureTrackWidth( track, measurementClass ) {
+                var clone;
+                var width = 0;
+
+                if ( ! track || ! track.parentNode ) return width;
+
+                clone = track.cloneNode( true );
+                clone.classList.remove( 'is-scrollable' );
+                clone.classList.remove( measurementClass );
+                clone.classList.add( measurementClass );
+                clone.setAttribute( 'aria-hidden', 'true' );
+                stripCloneIds( clone );
+                track.parentNode.appendChild( clone );
+                width = Math.ceil( clone.scrollWidth );
+                clone.remove();
+
+                return width;
+            }
+
+            function updateMode( options ) {
+                var host = options && options.host;
+                var track = options && options.track;
+                var scrollClass = ( options && options.scrollClass ) || 'is-scrollable';
+                var measurementClass = ( options && options.measurementClass ) || 'is-measuring';
+                var availableWidth;
+                var requiredWidth;
+                var shouldScroll;
+
+                if ( ! host || ! track ) return false;
+
+                host.classList.remove( scrollClass );
+
+                availableWidth = Math.floor( track.clientWidth );
+                if ( ! availableWidth ) {
+                    host.classList.remove( scrollClass );
+                    return false;
+                }
+
+                requiredWidth = measureTrackWidth( track, measurementClass );
+                shouldScroll = requiredWidth > ( availableWidth + 1 );
+
+                host.classList.toggle( scrollClass, shouldScroll );
+                return shouldScroll;
+            }
+
+            return {
+                updateMode: updateMode,
+            };
+        }() );
+
+        window.AradelResponsiveRail = responsiveRailHelper;
+    }
+
+    function initRail( rail ) {
+        var links = rail.querySelectorAll( '.ar-rail__link[data-ar-target]' );
+        if ( ! links.length ) return;
+
+        rails.push( rail );
+
+        // Build a map: sectionId → link element
+        var linkMap = {};
+        links.forEach( function ( link ) {
+            var target = link.getAttribute( 'data-ar-target' );
+            if ( target ) linkMap[ target ] = link;
+        } );
+
+        // Smooth-scroll on click (progressive enhancement)
+        links.forEach( function ( link ) {
+            link.addEventListener( 'click', function ( e ) {
+                var targetId = link.getAttribute( 'data-ar-target' );
+                var section  = document.getElementById( targetId );
+                if ( ! section ) return;
+
+                e.preventDefault();
+
+                var sectionTop = section.getBoundingClientRect().top + window.scrollY - 16;
+
+                window.scrollTo( {
+                    top:      sectionTop,
+                    behavior: prefersReduced ? 'auto' : 'smooth',
+                } );
+
+                setActive( linkMap, link );
+                scrollRailToActive( rail, link );
+            } );
+        } );
+
+        // IntersectionObserver — updates active state as user scrolls.
+        // rootMargin keeps the trigger zone a slim band near the top of
+        // the viewport so the correct section lights up at the right moment.
+        if ( ! ( 'IntersectionObserver' in window ) ) return;
+
+        var observedSections = [];
+        Object.keys( linkMap ).forEach( function ( id ) {
+            var section = document.getElementById( id );
+            if ( section ) observedSections.push( section );
+        } );
+
+        if ( ! observedSections.length ) return;
+
+        var activeId = null;
+
+        var observer = new IntersectionObserver( function ( entries ) {
+            entries.forEach( function ( entry ) {
+                if ( entry.isIntersecting ) {
+                    // Prefer id attribute; fall back to data-ar-section
+                    activeId = entry.target.getAttribute( 'id' )
+                             || entry.target.getAttribute( 'data-ar-section' )
+                             || null;
+                }
+            } );
+
+            if ( activeId && linkMap[ activeId ] ) {
+                setActive( linkMap, linkMap[ activeId ] );
+                scrollRailToActive( rail, linkMap[ activeId ] );
+            }
+        }, {
+            rootMargin: '-10% 0px -80% 0px',
+            threshold:  0,
+        } );
+
+        observedSections.forEach( function ( section ) {
+            observer.observe( section );
+        } );
+    }
+
+    function updateRailMode( rail ) {
+        var list;
+
+        if ( ! rail ) return;
+
+        list = rail.querySelector( '.ar-rail__list' );
+        if ( ! list ) {
+            rail.classList.remove( 'is-scrollable' );
+            return;
+        }
+
+        responsiveRailHelper.updateMode( {
+            host: rail,
+            track: list,
+            scrollClass: 'is-scrollable',
+            measurementClass: 'is-measuring',
+        } );
+    }
+
+    function updateAllRails() {
+        rails.forEach( updateRailMode );
+    }
+
+    function scheduleRailUpdate() {
+        if ( resizeScheduled ) return;
+
+        resizeScheduled = true;
+        window.requestAnimationFrame( function () {
+            resizeScheduled = false;
+            updateAllRails();
+        } );
+    }
+
+    function setActive( linkMap, activeLink ) {
+        Object.values( linkMap ).forEach( function ( link ) {
+            link.classList.remove( 'is-active' );
+            link.removeAttribute( 'aria-current' );
+        } );
+        if ( activeLink ) {
+            activeLink.classList.add( 'is-active' );
+            activeLink.setAttribute( 'aria-current', 'true' );
+        }
+    }
+
+    function scrollRailToActive( rail, activeLink ) {
+        var scrollContainer = rail.classList.contains( 'is-scrollable' )
+            ? rail.querySelector( '.ar-rail__list' )
+            : rail.querySelector( '.ar-rail__inner' );
+        if ( ! scrollContainer ) return;
+
+        var linkLeft   = activeLink.offsetLeft;
+        var linkWidth  = activeLink.offsetWidth;
+        var containerWidth = scrollContainer.offsetWidth;
+        var target     = linkLeft - ( containerWidth / 2 ) + ( linkWidth / 2 );
+
+        scrollContainer.scrollTo( {
+            left:     target,
+            behavior: prefersReduced ? 'auto' : 'smooth',
+        } );
+    }
+
+    function init() {
+        document.querySelectorAll( '[data-ar-rail]' ).forEach( initRail );
+        updateAllRails();
+        window.addEventListener( 'resize', scheduleRailUpdate );
+        window.addEventListener( 'load', scheduleRailUpdate );
+    }
+
+    if ( document.readyState === 'loading' ) {
+        document.addEventListener( 'DOMContentLoaded', init );
+    } else {
+        init();
+    }
+
+}() );

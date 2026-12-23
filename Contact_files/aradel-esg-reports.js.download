@@ -1,0 +1,62 @@
+/**
+ * Aradel ESG Reports — aradel-esg-reports.js
+ * Year tab filtering. Vanilla JS, no jQuery dependency.
+ */
+
+( function () {
+    'use strict';
+
+    function initEsgReports() {
+        var page = document.querySelector( '.ar-esg-page' );
+        if ( ! page ) return;
+
+        var tabs    = page.querySelectorAll( '.ar-esg-page__year-tab' );
+        var entries = page.querySelectorAll( '.ar-esg-page__entry' );
+
+        if ( ! tabs.length ) return;
+
+        /**
+         * Activate a tab and filter entries by year.
+         * @param {HTMLElement} activeTab
+         */
+        function activateTab( activeTab ) {
+            var year = activeTab.getAttribute( 'data-year' );
+
+            // Update tab states
+            tabs.forEach( function ( tab ) {
+                var isActive = tab === activeTab;
+                tab.classList.toggle( 'is-active', isActive );
+                tab.setAttribute( 'aria-selected', isActive ? 'true' : 'false' );
+            } );
+
+            // Show / hide entries
+            entries.forEach( function ( entry ) {
+                if ( year === 'all' || entry.getAttribute( 'data-year' ) === year ) {
+                    entry.removeAttribute( 'hidden' );
+                } else {
+                    entry.setAttribute( 'hidden', '' );
+                }
+            } );
+        }
+
+        // Bind click handlers
+        tabs.forEach( function ( tab ) {
+            tab.addEventListener( 'click', function () {
+                activateTab( tab );
+            } );
+        } );
+
+        // Run once on load with whatever tab carries is-active (defaults to "All")
+        var initialActive = page.querySelector( '.ar-esg-page__year-tab.is-active' );
+        if ( initialActive ) {
+            activateTab( initialActive );
+        }
+    }
+
+    if ( document.readyState === 'loading' ) {
+        document.addEventListener( 'DOMContentLoaded', initEsgReports );
+    } else {
+        initEsgReports();
+    }
+
+} )();

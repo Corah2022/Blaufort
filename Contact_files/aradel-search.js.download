@@ -1,0 +1,11 @@
+/**
+ * aradel-search.js
+ *
+ * The separate search-results template page has been retired.
+ * Search results are now rendered inline inside the nav overlay via AJAX.
+ * All search logic lives in aradel-nav.js.
+ *
+ * This file is intentionally empty. It remains enqueued to avoid
+ * wp_enqueue_script errors; it may be safely removed once the
+ * search.php enqueue call is cleaned up.
+ */

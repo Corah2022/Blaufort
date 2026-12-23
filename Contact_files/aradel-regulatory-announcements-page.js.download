@@ -1,0 +1,295 @@
+/**
+ * Aradel – Regulatory Announcements Page  v1.3
+ * File: /wp-content/mu-plugins/aradel-regulatory-announcements-page.js
+ */
+
+(function ($) {
+  'use strict';
+
+  const PER_PAGE = typeof arRegAnn !== 'undefined' ? (parseInt(arRegAnn.perPage, 10) || 10) : 10;
+
+  const state = {
+    year:         'all',
+    contentType:  '',
+    tag:          '',
+    keyword:      '',
+    visibleCount: PER_PAGE,
+  };
+
+  /* ── FILTER ENGINE ── */
+  function applyFilters() {
+    const keyword = state.keyword.toLowerCase().trim();
+
+    // Collect ALL rows and score them in one pass.
+    // Use a plain JS array — avoid jQuery .data() for storing pass/fail
+    // because jQuery's data cache persists across calls and causes stale reads.
+    var rows = [];
+    $('.ar-reg-row').each(function () {
+      rows.push(this);
+    });
+
+    var matched  = 0;
+    var revealed = 0;
+
+    // Score every row
+    var scores = rows.map(function (el) {
+      var $row     = $(el);
+      var rowYear  = String($row.attr('data-year')    || '');
+      var rowCt    = String($row.attr('data-ct')      || '');
+      var rowTags  = String($row.attr('data-tags')    || '');
+      var rowTitle = String($row.attr('data-title')   || '');
+      var rowEx    = String($row.attr('data-excerpt') || '');
+
+      var yearOk = state.year === 'all' || rowYear === String(state.year);
+      var ctOk   = !state.contentType  || rowCt === state.contentType;
+      var tagOk  = !state.tag          || rowTags.split(',').indexOf(state.tag) !== -1;
+      var kwOk   = !keyword
+        || rowTitle.indexOf(keyword) !== -1
+        || rowEx.indexOf(keyword)    !== -1;
+
+      var passes = yearOk && ctOk && tagOk && kwOk;
+      if (passes) matched++;
+      return passes;
+    });
+
+    // Show/hide rows
+    rows.forEach(function (el, i) {
+      var $row = $(el);
+      var show = scores[i] && revealed < state.visibleCount;
+      if (show) {
+        $row.removeClass('ar-reg-row--hidden');
+        revealed++;
+      } else {
+        $row.addClass('ar-reg-row--hidden');
+      }
+    });
+
+    updateDividers(rows);
+    updateCount(matched);
+    updateLoadMore(matched, revealed);
+  }
+
+  function updateDividers(rows) {
+    // Find index of last visible row
+    var lastVisibleIdx = -1;
+    rows.forEach(function (el, i) {
+      if (!$(el).hasClass('ar-reg-row--hidden')) lastVisibleIdx = i;
+    });
+
+    rows.forEach(function (el, i) {
+      var $divider = $(el).next('.ar-reg-row__divider');
+      if (!$divider.length) return;
+      // Hide divider if its row is hidden, OR if it is the last visible row
+      if ($(el).hasClass('ar-reg-row--hidden') || i === lastVisibleIdx) {
+        $divider.css('display', 'none');
+      } else {
+        $divider.css('display', 'block');
+      }
+    });
+  }
+
+  function updateCount(visible) {
+    var label = 'Total: <strong>' + visible + '</strong> announcement' + (visible !== 1 ? 's' : '');
+    $('.ar-reg-page__count').html(label);
+  }
+
+  function updateLoadMore(total, revealed) {
+    var $wrap = $('#ar-reg-load-more-wrap');
+    if (revealed < total) {
+      $wrap.removeClass('is-hidden');
+    } else {
+      $wrap.addClass('is-hidden');
+    }
+  }
+
+  /* ── YEAR TABS ── */
+  function initYearTabs() {
+    $(document).on('click', '.ar-reg-page__year-tab', function () {
+      var year = String($(this).attr('data-year'));
+      if (year === state.year) return;
+      state.year = year;
+      state.visibleCount = PER_PAGE;
+      $('.ar-reg-page__year-tab').removeClass('is-active').attr('aria-selected', 'false');
+      $(this).addClass('is-active').attr('aria-selected', 'true');
+      $('#ar-reg-mobile-year').val(year);
+      applyFilters();
+    });
+
+    $(document).on('change', '#ar-reg-mobile-year', function () {
+      state.year = String($(this).val());
+      state.visibleCount = PER_PAGE;
+      $('.ar-reg-page__year-tab').removeClass('is-active').attr('aria-selected', 'false');
+      $('.ar-reg-page__year-tab[data-year="' + state.year + '"]').addClass('is-active').attr('aria-selected', 'true');
+      applyFilters();
+    });
+
+    $(document).on('change', '#ar-reg-mobile-ct', function () {
+      state.contentType = String($(this).val());
+      state.visibleCount = PER_PAGE;
+      applyFilters();
+    });
+
+    $(document).on('change', '#ar-reg-mobile-tag', function () {
+      state.tag = String($(this).val());
+      state.visibleCount = PER_PAGE;
+      applyFilters();
+    });
+  }
+
+  /* ── DROPDOWNS ── */
+  function closeAllDropdowns() {
+    $('.ar-reg-page__dropdown-menu').removeClass('is-open');
+    $('.ar-reg-page__dropdown-btn').attr('aria-expanded', 'false');
+  }
+
+  function initDropdowns() {
+    $(document).on('click', '.ar-reg-page__dropdown-btn', function (e) {
+      e.stopPropagation();
+      var key   = $(this).attr('data-dropdown');
+      var $menu = $('[data-dropdown-menu="' + key + '"]');
+      var isOpen = $menu.hasClass('is-open');
+      closeAllDropdowns();
+      if (!isOpen) {
+        $menu.addClass('is-open');
+        $(this).attr('aria-expanded', 'true');
+      }
+    });
+
+    $(document).on('click', function () { closeAllDropdowns(); });
+
+    $(document).on('click', '.ar-reg-page__dropdown-option', function (e) {
+      e.stopPropagation();
+      var filterKey = String($(this).attr('data-filter') || '');
+      var value     = String($(this).attr('data-value')  || '');
+
+      // Scope active state to this dropdown only
+      $('[data-filter="' + filterKey + '"]').removeClass('is-active').attr('aria-selected', 'false');
+      $(this).addClass('is-active').attr('aria-selected', 'true');
+
+      // Update button label
+      var $btn = $('.ar-reg-page__dropdown-btn[data-dropdown="' + filterKey + '"]');
+      var $txt = $btn.find('.ar-reg-page__dropdown-text');
+      $txt.text(value ? $(this).text() : ($txt.attr('data-default') || filterKey));
+
+      if (filterKey === 'content_type') state.contentType = value;
+      if (filterKey === 'tag')          state.tag         = value;
+
+      closeAllDropdowns();
+      // Filters applied on Show Results click
+    });
+  }
+
+  /* ── ROW TYPE LABEL — click to filter by that content type ── */
+  function initTypeTagFilter() {
+    $(document).on('click', '.ar-reg-row__type', function (e) {
+      e.stopPropagation();
+      var slug = String($(this).attr('data-ct-slug') || '');
+      if (!slug) return;
+
+      // Update state
+      state.contentType  = slug;
+      state.visibleCount = PER_PAGE;
+
+      // Sync dropdown active option
+      $('[data-filter="content_type"]').removeClass('is-active').attr('aria-selected', 'false');
+      $('[data-filter="content_type"][data-value="' + slug + '"]').addClass('is-active').attr('aria-selected', 'true');
+
+      // Sync dropdown button label
+      var $btn = $('.ar-reg-page__dropdown-btn[data-dropdown="content_type"]');
+      var $txt = $btn.find('.ar-reg-page__dropdown-text');
+      $txt.text($(this).text());
+
+      applyFilters();
+    });
+  }
+
+  /* ── SHOW RESULTS ── */
+  function initShowResults() {
+    $(document).on('click', '.ar-reg-page__submit', function () {
+      state.keyword      = $.trim($('.ar-reg-page__search-input').val()).toLowerCase();
+      state.visibleCount = PER_PAGE;
+      applyFilters();
+    });
+    $(document).on('keydown', '.ar-reg-page__search-input', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); $('.ar-reg-page__submit').trigger('click'); }
+    });
+  }
+
+  /* ── UNIFIED ROW INTERACTION ────────────────────────────────────────────────
+     Hovering / focusing the title link synthetically fires the same pointer
+     and focus events on the CTA .ar-action so aradel-actions.js triggers its
+     icon animation — no changes to the actions system required.
+  ── */
+  function initRowHover() {
+
+    // pointerover on title → start CTA button animation
+    document.addEventListener('pointerover', function (e) {
+      var titleLink = e.target.closest && e.target.closest('.ar-reg-row__title a');
+      if (!titleLink) return;
+      var row = titleLink.closest('.ar-reg-row');
+      if (!row) return;
+      var action = row.querySelector('.ar-reg-row__action');
+      if (!action) return;
+      // Skip if pointer came from the action itself (prevents duplicate trigger)
+      if (e.relatedTarget && e.relatedTarget.closest && e.relatedTarget.closest('.ar-reg-row__action') === action) return;
+      action.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, cancelable: true }));
+    });
+
+    // pointerout from title → stop CTA button animation (unless moving into the action)
+    document.addEventListener('pointerout', function (e) {
+      var titleLink = e.target.closest && e.target.closest('.ar-reg-row__title a');
+      if (!titleLink) return;
+      var row = titleLink.closest('.ar-reg-row');
+      if (!row) return;
+      var action = row.querySelector('.ar-reg-row__action');
+      if (!action) return;
+      // Skip if moving to the action — it will take over naturally
+      if (e.relatedTarget && action.contains(e.relatedTarget)) return;
+      action.dispatchEvent(new PointerEvent('pointerout', { bubbles: true, cancelable: true }));
+    });
+
+    // focusin on title link → start CTA button animation
+    document.addEventListener('focusin', function (e) {
+      var titleLink = e.target.closest && e.target.closest('.ar-reg-row__title a');
+      if (!titleLink) return;
+      var row = titleLink.closest('.ar-reg-row');
+      if (!row) return;
+      var action = row.querySelector('.ar-reg-row__action');
+      if (!action) return;
+      action.dispatchEvent(new Event('focusin', { bubbles: true }));
+    });
+
+    // focusout from title link → stop CTA button animation (unless focus moves to the action)
+    document.addEventListener('focusout', function (e) {
+      var titleLink = e.target.closest && e.target.closest('.ar-reg-row__title a');
+      if (!titleLink) return;
+      var row = titleLink.closest('.ar-reg-row');
+      if (!row) return;
+      var action = row.querySelector('.ar-reg-row__action');
+      if (!action) return;
+      if (e.relatedTarget && action.contains(e.relatedTarget)) return;
+      action.dispatchEvent(new Event('focusout', { bubbles: true }));
+    });
+  }
+
+  /* ── LOAD MORE ── */
+  function initLoadMore() {
+    $(document).on('click', '#ar-reg-load-more-wrap .ar-action, #ar-reg-load-more-wrap .ar-reg-page__load-more-label', function () {
+      state.visibleCount += PER_PAGE;
+      applyFilters();
+    });
+  }
+
+  /* ── INIT ── */
+  $(function () {
+    if (!$('.ar-reg-page__wrapper').length) return;
+    initYearTabs();
+    initDropdowns();
+    initTypeTagFilter();
+    initShowResults();
+    initLoadMore();
+    initRowHover();
+    applyFilters();
+  });
+
+}(jQuery));
