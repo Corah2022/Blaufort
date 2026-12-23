@@ -1,0 +1,53 @@
+/**
+ * ar-partner-criteria.js
+ * Stagger reveal on scroll for .ar-pc__item elements.
+ * Vanilla JS only — no dependencies, fully scoped.
+ */
+(function () {
+  'use strict';
+
+  var STAGGER_MS = 100; // delay between each item reveal
+
+  function initArPcReveal() {
+    var items = document.querySelectorAll('.ar-pc__item');
+    if (!items.length) return;
+
+    // If IntersectionObserver is unavailable (very old browsers), reveal all immediately
+    if (!('IntersectionObserver' in window)) {
+      items.forEach(function (el) { el.classList.add('is-visible'); });
+      return;
+    }
+
+    var observer = new IntersectionObserver(
+      function (entries) {
+        entries.forEach(function (entry) {
+          if (!entry.isIntersecting) return;
+
+          var el    = entry.target;
+          var index = parseInt(el.getAttribute('data-index'), 10) || 0;
+
+          setTimeout(function () {
+            el.classList.add('is-visible');
+          }, index * STAGGER_MS);
+
+          observer.unobserve(el); // reveal once only
+        });
+      },
+      {
+        threshold: 0.15,  // trigger when 15% of item is in view
+        rootMargin: '0px 0px -40px 0px', // slight bottom offset for elegance
+      }
+    );
+
+    items.forEach(function (el) {
+      observer.observe(el);
+    });
+  }
+
+  // Run after DOM is ready
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initArPcReveal);
+  } else {
+    initArPcReveal();
+  }
+})();

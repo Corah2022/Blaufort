@@ -1,0 +1,263 @@
+/**
+ * Aradel — Results & Presentations Full Page
+ * File: aradel-results-presentations-page.js
+ * v1.7
+ *
+ * Features:
+ *  1. Per-card stagger fade-in on every filter change
+ *  2. Year tabs show only years available in the active category
+ *  3. Active year persists across category switches where possible
+ */
+
+( function () {
+
+    const BATCH      = 5;
+    const STAGGER_MS = 120;
+
+    let activeCat  = 'all';
+    let activeYear = 'all';
+
+    // ── DOM refs ──────────────────────────────────────────────────────────
+    const catTabs      = document.querySelectorAll( '.ar-rp-page__cat-tab' );
+    const yearTabs     = document.querySelectorAll( '.ar-rp-page__year-tab' );
+    const loadMoreWrap = document.getElementById( 'ar-rp-load-more-wrap' );
+    const list         = document.getElementById( 'ar-rp-list' );
+
+    if ( ! list ) return;
+
+    const loadMoreBtn      = loadMoreWrap ? loadMoreWrap.querySelector( 'a' ) : null;
+    const mobileCatSelect  = document.getElementById( 'ar-rp-mobile-cat' );
+    const mobileYearSelect = document.getElementById( 'ar-rp-mobile-year' );
+
+    // ── Helpers ───────────────────────────────────────────────────────────
+
+    function allEntries() {
+        return Array.from( list.querySelectorAll( '.ar-rp-page__entry' ) );
+    }
+
+    function getMatching( cat, year ) {
+        return allEntries().filter( function ( el ) {
+            const catMatch  = cat  === 'all' || el.dataset.cat  === cat;
+            const yearMatch = year === 'all' || el.dataset.year === year;
+            return catMatch && yearMatch;
+        } );
+    }
+
+    function sortYearBuckets( years ) {
+        return years.sort( function ( a, b ) {
+            if ( a === 'archive' && b === 'archive' ) return 0;
+            if ( a === 'archive' ) return 1;
+            if ( b === 'archive' ) return -1;
+            return Number( b ) - Number( a );
+        } );
+    }
+
+    function getAvailableYears( cat ) {
+        var years = [];
+        allEntries().forEach( function ( el ) {
+            var catMatch = cat === 'all' || el.dataset.cat === cat;
+            if ( catMatch && el.dataset.year && years.indexOf( el.dataset.year ) === -1 ) {
+                years.push( el.dataset.year );
+            }
+        } );
+        return sortYearBuckets( years );
+    }
+
+    // ── Year tab visibility ───────────────────────────────────────────────
+
+    function updateYearTabs( availableYears ) {
+        yearTabs.forEach( function ( tab ) {
+            if ( tab.dataset.year === 'all' ) return;
+            tab.style.display = availableYears.indexOf( tab.dataset.year ) !== -1 ? '' : 'none';
+        } );
+    }
+
+    function setActiveYearTab( year ) {
+        yearTabs.forEach( function ( t ) {
+            t.classList.remove( 'is-active' );
+            t.setAttribute( 'aria-selected', 'false' );
+        } );
+        var target = document.querySelector( '.ar-rp-page__year-tab[data-year="' + year + '"]' );
+        if ( target ) {
+            target.classList.add( 'is-active' );
+            target.setAttribute( 'aria-selected', 'true' );
+        }
+        if ( mobileYearSelect ) mobileYearSelect.value = year;
+    }
+
+    // ── Animation ─────────────────────────────────────────────────────────
+
+    /** Stagger-animate a specific list of elements (only the newly revealed ones) */
+    function animateEntries( entries ) {
+        entries.forEach( function ( el, idx ) {
+            el.style.opacity = '0';
+            setTimeout( function () {
+                el.style.opacity = '';
+                el.classList.add( 'ar-rp-page__entry--animate' );
+            }, idx * STAGGER_MS );
+        } );
+    }
+
+    // ── Load more ─────────────────────────────────────────────────────────
+
+    function updateLoadMore( matching ) {
+        if ( ! loadMoreWrap ) return;
+        var visibleCount = matching.filter( function ( el ) {
+            return ! el.classList.contains( 'ar-rp-page__entry--hidden' );
+        } ).length;
+        if ( visibleCount >= matching.length || matching.length === 0 ) {
+            loadMoreWrap.classList.add( 'is-hidden' );
+        } else {
+            loadMoreWrap.classList.remove( 'is-hidden' );
+        }
+    }
+
+    function loadMore() {
+        var matching = getMatching( activeCat, activeYear );
+        var hidden   = matching.filter( function ( el ) {
+            return el.classList.contains( 'ar-rp-page__entry--hidden' );
+        } );
+        var toReveal = hidden.slice( 0, BATCH );
+        toReveal.forEach( function ( el ) {
+            el.classList.remove( 'ar-rp-page__entry--hidden' );
+            el.classList.remove( 'ar-rp-page__entry--animate' );
+        } );
+        updateLoadMore( matching );
+        // Only animate the newly revealed cards
+        animateEntries( toReveal );
+    }
+
+    // ── Core filter ───────────────────────────────────────────────────────
+
+    function applyFilters() {
+        var all      = allEntries();
+        var matching = getMatching( activeCat, activeYear );
+
+        // Reset all entries — clear animation class so it can re-fire
+        all.forEach( function ( el ) {
+            el.classList.remove( 'ar-rp-page__entry--filtered-out' );
+            el.classList.remove( 'ar-rp-page__entry--hidden' );
+            el.classList.remove( 'ar-rp-page__entry--animate' );
+        } );
+
+        // Mark non-matching
+        all.forEach( function ( el ) {
+            var catMatch  = activeCat  === 'all' || el.dataset.cat  === activeCat;
+            var yearMatch = activeYear === 'all' || el.dataset.year === activeYear;
+            if ( ! ( catMatch && yearMatch ) ) {
+                el.classList.add( 'ar-rp-page__entry--filtered-out' );
+            }
+        } );
+
+        // Hide beyond first batch
+        var toShow = [];
+        matching.forEach( function ( el, idx ) {
+            if ( idx >= BATCH ) {
+                el.classList.add( 'ar-rp-page__entry--hidden' );
+            } else {
+                toShow.push( el );
+            }
+        } );
+
+        // Empty state
+        var emptyEl = list.querySelector( '.ar-rp-page__empty--dynamic' );
+        if ( matching.length === 0 ) {
+            if ( ! emptyEl ) {
+                emptyEl = document.createElement( 'div' );
+                emptyEl.className = 'ar-rp-page__empty ar-rp-page__empty--dynamic';
+                emptyEl.textContent = 'No results found.';
+                list.appendChild( emptyEl );
+            }
+        } else {
+            if ( emptyEl ) emptyEl.remove();
+        }
+
+        updateLoadMore( matching );
+        animateEntries( toShow );
+    }
+
+    // ── Event: category tabs ──────────────────────────────────────────────
+    catTabs.forEach( function ( tab ) {
+        tab.addEventListener( 'click', function () {
+            if ( tab.classList.contains( 'is-active' ) ) return;
+
+            catTabs.forEach( function ( t ) {
+                t.classList.remove( 'is-active' );
+                t.setAttribute( 'aria-selected', 'false' );
+            } );
+            tab.classList.add( 'is-active' );
+            tab.setAttribute( 'aria-selected', 'true' );
+
+            activeCat = tab.dataset.cat;
+
+            var available = getAvailableYears( activeCat );
+            if ( activeYear !== 'all' && available.indexOf( activeYear ) === -1 ) {
+                activeYear = 'all';
+            }
+
+            updateYearTabs( available );
+            setActiveYearTab( activeYear );
+            if ( mobileCatSelect ) mobileCatSelect.value = activeCat;
+
+            applyFilters();
+        } );
+    } );
+
+    // ── Event: year sub-tabs ──────────────────────────────────────────────
+    yearTabs.forEach( function ( tab ) {
+        tab.addEventListener( 'click', function () {
+            if ( tab.classList.contains( 'is-active' ) ) return;
+
+            activeYear = tab.dataset.year;
+            setActiveYearTab( activeYear );
+            applyFilters();
+        } );
+    } );
+
+    // ── Event: load more ──────────────────────────────────────────────────
+    if ( loadMoreBtn ) {
+        loadMoreBtn.addEventListener( 'click', function ( e ) {
+            e.preventDefault();
+            loadMore();
+        } );
+    }
+
+    // ── Event: mobile dropdowns ──────────────────────────────────────────
+    if ( mobileCatSelect ) {
+        mobileCatSelect.addEventListener( 'change', function () {
+            activeCat = this.value;
+            var available = getAvailableYears( activeCat );
+            if ( activeYear !== 'all' && available.indexOf( activeYear ) === -1 ) {
+                activeYear = 'all';
+            }
+            updateYearTabs( available );
+            setActiveYearTab( activeYear );
+            applyFilters();
+        } );
+    }
+
+    if ( mobileYearSelect ) {
+        mobileYearSelect.addEventListener( 'change', function () {
+            activeYear = this.value;
+            setActiveYearTab( activeYear );
+            applyFilters();
+        } );
+    }
+
+    // ── Init ──────────────────────────────────────────────────────────────
+    ( function init() {
+        var available = getAvailableYears( activeCat );
+        updateYearTabs( available );
+        var matching = getMatching( activeCat, activeYear );
+        var toShow = matching.slice( 0, BATCH );
+        // Hide entries beyond the first batch (PHP only hides >= 10; JS batch is 5)
+        matching.forEach( function ( el, idx ) {
+            if ( idx >= BATCH ) {
+                el.classList.add( 'ar-rp-page__entry--hidden' );
+            }
+        } );
+        updateLoadMore( matching );
+        animateEntries( toShow );
+    } )();
+
+} )();

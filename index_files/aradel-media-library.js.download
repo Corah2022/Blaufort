@@ -1,0 +1,866 @@
+/**
+ * Aradel Media Library — Filter + Modal JS
+ * File: /wp-content/mu-plugins/aradel-media-library.js
+ *
+ * Handles:
+ *  - Topic + Media type + Sort dropdown filters
+ *  - Keyword search submit + Enter key
+ *  - AJAX grid refresh and load more
+ *  - URL pushState (bookmarkable)
+ *  - Reset filters
+ *  - Album / image / video modal modes
+ *  - Whole-card click + keyboard activation
+ *  - CTA hover syncing
+ *  - ESC close, backdrop close, focus trap, body scroll lock
+ */
+
+(function ($) {
+  'use strict';
+
+  if (!$('.ar-media-library').length) {
+    return;
+  }
+
+  const state = {
+    topic: '',
+    type: '',
+    sort: 'latest',
+    keyword: '',
+    page: 1,
+    per_page: parseInt(arMedia.perPage, 10) || 9,
+    loading: false
+  };
+
+  const clickableSelector = '.ar-card--media-lib.is-clickable, .ar-media-modal__item.is-clickable';
+  const interactiveSelector = 'a, button, input, select, textarea, summary, [role="button"], [role="link"]';
+
+  function hasURLState() {
+    const p = new URLSearchParams(window.location.search);
+    return p.has('topic') || p.has('tag') || p.has('type') || p.has('sort') || p.has('keyword');
+  }
+
+  function readURL() {
+    const p = new URLSearchParams(window.location.search);
+    state.topic = p.get('topic') || p.get('tag') || '';
+    state.type = p.get('type') || '';
+    state.sort = p.get('sort') || 'latest';
+    state.keyword = p.get('keyword') || '';
+
+    if (state.sort !== 'latest' && state.sort !== 'oldest') {
+      state.sort = 'latest';
+    }
+
+    if (['downloads', 'albums', 'videos'].indexOf(state.type) === -1) {
+      state.type = '';
+    }
+  }
+
+  function pushURL() {
+    const p = new URLSearchParams();
+
+    if (state.topic) {
+      p.set('topic', state.topic);
+    }
+
+    if (state.type) {
+      p.set('type', state.type);
+    }
+
+    if (state.sort && state.sort !== 'latest') {
+      p.set('sort', state.sort);
+    }
+
+    if (state.keyword) {
+      p.set('keyword', state.keyword);
+    }
+
+    const query = p.toString();
+    const nextUrl = query ? window.location.pathname + '?' + query : window.location.pathname;
+
+    window.history.pushState({
+      topic: state.topic,
+      type: state.type,
+      sort: state.sort,
+      keyword: state.keyword
+    }, '', nextUrl);
+  }
+
+  function toggleResetBtn() {
+    const hasFilter = !!(state.topic || state.type || state.sort === 'oldest' || state.keyword);
+    const $btn = $('.ar-media-filter-reset');
+
+    if (hasFilter) {
+      $btn.removeAttr('hidden');
+    } else {
+      $btn.attr('hidden', true);
+    }
+  }
+
+  function resetFilters() {
+    state.topic = '';
+    state.type = '';
+    state.sort = 'latest';
+    state.keyword = '';
+
+    $('.ar-media-filter-search').val('');
+    $('.ar-media-filter-option').removeClass('is-active').attr('aria-selected', 'false');
+    $('[data-type="topic"][data-value=""]').addClass('is-active').attr('aria-selected', 'true');
+    $('[data-type="type"][data-value=""]').addClass('is-active').attr('aria-selected', 'true');
+    $('[data-type="sort"][data-value="latest"]').addClass('is-active').attr('aria-selected', 'true');
+
+    const $topicTxt = $('[data-filter="topic"]').find('.ar-media-filter-btn-text');
+    $topicTxt.text($topicTxt.attr('data-default') || 'Topic');
+
+    const $typeTxt = $('[data-filter="type"]').find('.ar-media-filter-btn-text');
+    $typeTxt.text($typeTxt.attr('data-default') || 'Media type');
+
+    const $sortTxt = $('[data-filter="sort"]').find('.ar-media-filter-btn-text');
+    $sortTxt.text($sortTxt.attr('data-default') || 'Latest first');
+
+    toggleResetBtn();
+  }
+
+  function animateCards($grid, startIndex) {
+    const $cards = $grid.find('.ar-card--media-lib');
+
+    $cards.each(function (i) {
+      if (i < startIndex) {
+        return;
+      }
+
+      const $card = $(this);
+      const delay = (i - startIndex) * 55;
+
+      $card.css({
+        opacity: 0,
+        transform: 'translateY(20px)',
+        transition: 'none'
+      });
+
+      requestAnimationFrame(function () {
+        setTimeout(function () {
+          $card.css({
+            opacity: '',
+            transform: '',
+            transition: 'opacity 0.38s cubic-bezier(0.22,1,0.36,1) ' + delay + 'ms, transform 0.38s cubic-bezier(0.22,1,0.36,1) ' + delay + 'ms'
+          });
+
+          setTimeout(function () {
+            $card.css('transition', '');
+          }, 380 + delay + 80);
+        }, 10);
+      });
+    });
+  }
+
+  function updateCount(found) {
+    const suffix = found !== 1 ? 's' : '';
+    $('.ar-media-results-count').html('<span class="ar-media-results-count__num">' + found + '</span> result' + suffix);
+  }
+
+  function renderEmptyState($grid) {
+    $grid.html('<div class="ar-media-empty"><p>' + arMedia.emptyResults + '</p></div>');
+  }
+
+  function prepareVideoPreviews(scope) {
+    const root = scope && scope.length ? scope : $(document);
+
+    root.find('.ar-card__media-video-preview, .ar-media-modal__item-video-preview').each(function () {
+      const video = this;
+
+      if (video.dataset.previewBound === '1') {
+        return;
+      }
+
+      video.dataset.previewBound = '1';
+      video.muted = true;
+      video.playsInline = true;
+
+      video.addEventListener('loadedmetadata', function () {
+        try {
+          if (video.duration && video.duration > 0.2) {
+            video.currentTime = 0.1;
+          }
+        } catch (err) {
+          // Safe to ignore if seeking is blocked.
+        }
+      });
+    });
+  }
+
+  function fetchMedia(append) {
+    if (state.loading) {
+      return;
+    }
+
+    state.loading = true;
+
+    const $grid = $('.ar-media-grid');
+    const $loadWrap = $('.ar-media-loadmore-wrap');
+    const $loadBtn = $('.ar-media-loadmore');
+    const existing = append ? $grid.find('.ar-card--media-lib').length : 0;
+
+    if (!append) {
+      $grid.addClass('is-loading');
+    } else {
+      $loadBtn.addClass('is-loading');
+      $loadBtn.find('.ar-media-loadmore__text').text(arMedia.loading);
+    }
+
+    $.post(arMedia.ajaxUrl, {
+      action: 'ar_media_filter',
+      nonce: arMedia.nonce,
+      topic: state.topic,
+      type: state.type,
+      sort: state.sort,
+      keyword: state.keyword,
+      page: state.page,
+      per_page: state.per_page
+    }).done(function (res) {
+      state.loading = false;
+      $grid.removeClass('is-loading');
+
+      if (!res || !res.success) {
+        return;
+      }
+
+      const d = res.data || {};
+
+      if (append) {
+        $grid.append(d.html || '');
+        animateCards($grid, existing);
+      } else {
+        if (d.html) {
+          $grid.html(d.html);
+          animateCards($grid, 0);
+        } else {
+          renderEmptyState($grid);
+        }
+
+        const top = $grid[0].getBoundingClientRect().top + window.pageYOffset - 120;
+        window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+      }
+
+      prepareVideoPreviews($grid);
+      updateCount(d.found || 0);
+
+      if (d.has_more) {
+        $loadWrap.show();
+        $loadBtn.removeClass('is-loading');
+        $loadBtn.find('.ar-media-loadmore__text').text(arMedia.loadMore);
+        $loadBtn.attr('data-page', (state.page + 1).toString());
+      } else {
+        $loadWrap.hide();
+      }
+
+      $grid.attr('data-total', d.found || 0);
+      $grid.attr('data-loaded', append
+        ? (parseInt($grid.attr('data-loaded'), 10) || 0) + (d.loaded || 0)
+        : (d.loaded || 0)
+      );
+    }).fail(function () {
+      state.loading = false;
+      $grid.removeClass('is-loading');
+      $loadBtn.removeClass('is-loading');
+      $loadBtn.find('.ar-media-loadmore__text').text(arMedia.loadMore);
+    });
+  }
+
+  function closeAllDropdowns() {
+    $('.ar-media-filter-wrap').each(function () {
+      const $btn = $(this).find('.ar-media-filter-btn');
+      const $dd = $(this).find('.ar-media-filter-dropdown');
+      $btn.attr('aria-expanded', 'false');
+      $dd.removeClass('is-open');
+    });
+  }
+
+  function syncDropdownLabel($wrap, value, defaultLabel) {
+    const $txt = $wrap.find('.ar-media-filter-btn-text');
+    const $target = $wrap.find('.ar-media-filter-option[data-value="' + value + '"]').first();
+    $txt.text($target.length ? $target.text() : defaultLabel);
+  }
+
+  function initFilters() {
+    $(document).on('click', '.ar-media-filter-btn', function (e) {
+      e.stopImmediatePropagation();
+
+      const $wrap = $(this).closest('.ar-media-filter-wrap');
+      const $dd = $wrap.find('.ar-media-filter-dropdown');
+      const isOpen = $dd.hasClass('is-open');
+
+      closeAllDropdowns();
+
+      if (!isOpen) {
+        $(this).attr('aria-expanded', 'true');
+        $dd.addClass('is-open');
+      }
+    });
+
+    $(document).on('click', function () {
+      closeAllDropdowns();
+    });
+
+    $(document).on('click', '.ar-media-filter-option', function (e) {
+      e.stopImmediatePropagation();
+
+      const $opt = $(this);
+      const filterType = $opt.attr('data-type');
+      const value = $opt.attr('data-value') || '';
+      const $wrap = $opt.closest('.ar-media-filter-wrap');
+
+      $wrap.find('.ar-media-filter-option').removeClass('is-active').attr('aria-selected', 'false');
+      $opt.addClass('is-active').attr('aria-selected', 'true');
+      $wrap.find('.ar-media-filter-btn-text').text($opt.text());
+
+      if (filterType === 'topic') {
+        state.topic = value;
+      } else if (filterType === 'type') {
+        state.type = value;
+      } else if (filterType === 'sort') {
+        state.sort = value || 'latest';
+      }
+
+      closeAllDropdowns();
+      state.page = 1;
+      toggleResetBtn();
+      pushURL();
+      fetchMedia(false);
+    });
+
+    $(document).on('click', '.ar-media-filter-submit', function () {
+      state.keyword = $.trim($('.ar-media-filter-search').val());
+      state.page = 1;
+      toggleResetBtn();
+      pushURL();
+      fetchMedia(false);
+    });
+
+    $(document).on('keydown', '.ar-media-filter-search', function (e) {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        $('.ar-media-filter-submit').trigger('click');
+      }
+    });
+
+    $(document).on('click', '.ar-media-filter-reset', function () {
+      state.page = 1;
+      resetFilters();
+      pushURL();
+      fetchMedia(false);
+    });
+  }
+
+  function initLoadMore() {
+    $(document).on('click', '.ar-media-loadmore', function () {
+      state.page = parseInt($(this).attr('data-page'), 10) || (state.page + 1);
+      fetchMedia(true);
+    });
+  }
+
+  function syncFilterUI() {
+    $('.ar-media-filter-option').removeClass('is-active').attr('aria-selected', 'false');
+    $('[data-type="topic"][data-value="' + state.topic + '"]').addClass('is-active').attr('aria-selected', 'true');
+    $('[data-type="type"][data-value="' + state.type + '"]').addClass('is-active').attr('aria-selected', 'true');
+    $('[data-type="sort"][data-value="' + (state.sort || 'latest') + '"]').addClass('is-active').attr('aria-selected', 'true');
+
+    const $topicWrap = $('[data-filter="topic"]');
+    syncDropdownLabel($topicWrap, state.topic, $topicWrap.find('.ar-media-filter-btn-text').attr('data-default') || 'Topic');
+
+    const $typeWrap = $('[data-filter="type"]');
+    syncDropdownLabel($typeWrap, state.type, $typeWrap.find('.ar-media-filter-btn-text').attr('data-default') || 'Media type');
+
+    const $sortWrap = $('[data-filter="sort"]');
+    syncDropdownLabel($sortWrap, state.sort || 'latest', $sortWrap.find('.ar-media-filter-btn-text').attr('data-default') || 'Latest first');
+
+    $('.ar-media-filter-search').val(state.keyword || '');
+  }
+
+  function isModifiedClick(event) {
+    return event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button > 0;
+  }
+
+  function isInteractiveDescendant(target, container) {
+    if (!target || !container) {
+      return false;
+    }
+
+    const closest = target.closest(interactiveSelector);
+    return !!(closest && closest !== container);
+  }
+
+  function activateCardAction(element) {
+    const $el = $(element);
+    const action = $el.attr('data-primary-action');
+
+    if (!action) {
+      const $link = $el.find('.ar-action[href]').first();
+      if ($link.length) {
+        $link[0].click();
+      }
+      return;
+    }
+
+    if (action === 'open-album') {
+      if (!modal.openedFrom) {
+        modal.openedFrom = element;
+      }
+      modal.openAlbum(parseInt($el.attr('data-post-id'), 10));
+      return;
+    }
+
+    if (action === 'open-video') {
+      if (!modal.openedFrom) {
+        modal.openedFrom = element;
+      }
+      modal.openVideo(parseInt($el.attr('data-post-id'), 10));
+      return;
+    }
+
+    if (action === 'open-image') {
+      if (!modal.openedFrom) {
+        modal.openedFrom = element;
+      }
+      modal.openImage(parseInt($el.attr('data-post-id'), 10));
+      return;
+    }
+
+    if (action === 'open-album-preview') {
+      modal.openAlbumItemPreview(parseInt($el.attr('data-parent-id'), 10), parseInt($el.attr('data-item-index'), 10));
+      return;
+    }
+
+    if (action === 'follow-link') {
+      const $link = $el.find('.ar-action[href]').first();
+      if ($link.length) {
+        $link[0].click();
+      } else {
+        const href = $el.attr('data-primary-url');
+        if (href) {
+          window.location.href = href;
+        }
+      }
+    }
+  }
+
+  function setCardHoverState(el, active) {
+    const $el = $(el);
+    $el.toggleClass('is-card-hovered', !!active);
+  }
+
+  function dispatchActionHoverEvent(actionEl, type) {
+    if (!actionEl) {
+      return;
+    }
+
+    const eventInit = {
+      bubbles: true,
+      cancelable: true
+    };
+
+    let event;
+
+    if (typeof PointerEvent === 'function') {
+      event = new PointerEvent(type, eventInit);
+    } else {
+      event = new MouseEvent(type === 'pointerover' ? 'mouseover' : 'mouseout', eventInit);
+    }
+
+    actionEl.dispatchEvent(event);
+  }
+
+  function syncNestedActionHover(el, active) {
+    const actionEl = el.querySelector('.ar-action');
+
+    if (!actionEl) {
+      return;
+    }
+
+    const isActive = actionEl.dataset.cardHoverActive === '1';
+
+    if (active && !isActive) {
+      actionEl.dataset.cardHoverActive = '1';
+      dispatchActionHoverEvent(actionEl, 'pointerover');
+      return;
+    }
+
+    if (!active && isActive) {
+      delete actionEl.dataset.cardHoverActive;
+      dispatchActionHoverEvent(actionEl, 'pointerout');
+    }
+  }
+
+  function initCardInteractions() {
+    $(document).on('click', clickableSelector, function (e) {
+      if (isModifiedClick(e) || isInteractiveDescendant(e.target, this)) {
+        return;
+      }
+
+      e.preventDefault();
+      activateCardAction(this);
+    });
+
+    $(document).on('keydown', clickableSelector, function (e) {
+      if (e.key !== 'Enter' && e.key !== ' ') {
+        return;
+      }
+
+      if (isInteractiveDescendant(e.target, this)) {
+        return;
+      }
+
+      e.preventDefault();
+      activateCardAction(this);
+    });
+
+    $(document).on('pointerenter focusin', clickableSelector, function () {
+      setCardHoverState(this, true);
+      syncNestedActionHover(this, true);
+    });
+
+    $(document).on('pointerleave focusout', clickableSelector, function (e) {
+      if (e.type === 'focusout' && this.contains(e.relatedTarget)) {
+        return;
+      }
+
+      setCardHoverState(this, false);
+      syncNestedActionHover(this, false);
+    });
+  }
+
+  window.addEventListener('popstate', function (e) {
+    const s = e.state || {};
+    const hasStateObject =
+      typeof s.topic !== 'undefined' ||
+      typeof s.type !== 'undefined' ||
+      typeof s.sort !== 'undefined' ||
+      typeof s.keyword !== 'undefined';
+
+    if (hasStateObject) {
+      state.topic = s.topic || '';
+      state.type = s.type || '';
+      state.sort = (s.sort === 'oldest') ? 'oldest' : 'latest';
+      state.keyword = s.keyword || '';
+    } else {
+      readURL();
+    }
+
+    state.page = 1;
+    syncFilterUI();
+    toggleResetBtn();
+    fetchMedia(false);
+  });
+
+  const modal = {
+    $el: null,
+    $panel: null,
+    $body: null,
+    $footer: null,
+    $title: null,
+    $desc: null,
+    $close: null,
+    openedFrom: null,
+    currentId: null,
+    currentMode: '',
+    currentAlbumId: null,
+
+    init: function () {
+      this.$el = $('#ar-media-album-modal');
+      this.$panel = this.$el.find('.ar-media-modal__panel');
+      this.$body = $('#ar-media-modal-body');
+      this.$footer = $('#ar-media-modal-footer');
+      this.$title = $('#ar-media-modal-title');
+      this.$desc = $('#ar-media-modal-desc');
+      this.$close = this.$el.find('.ar-media-modal__close').first();
+
+      if (!this.$el.length) {
+        return;
+      }
+
+      this.$close.attr('aria-label', arMedia.closeLabel);
+
+      $(document).on('click', '[data-action="open-album"], [data-action="open-video"], [data-action="open-image"], [data-action="open-album-preview"], [data-action="back-to-album"]', function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+
+        const $trigger = $(this).closest('[data-action]');
+        const action = $trigger.attr('data-action');
+
+        if (action === 'open-album') {
+          const id = parseInt($trigger.attr('data-post-id') || $trigger.closest('.ar-card--media-lib').attr('data-post-id'), 10);
+          if (!id) {
+            return;
+          }
+          if (!modal.openedFrom) {
+            modal.openedFrom = document.activeElement === document.body ? this : document.activeElement;
+          }
+          modal.openAlbum(id);
+        } else if (action === 'open-video') {
+          const id = parseInt($trigger.attr('data-post-id') || $trigger.closest('.ar-card--media-lib').attr('data-post-id'), 10);
+          if (!id) {
+            return;
+          }
+          if (!modal.openedFrom) {
+            modal.openedFrom = document.activeElement === document.body ? this : document.activeElement;
+          }
+          modal.openVideo(id);
+        } else if (action === 'open-image') {
+          const id = parseInt($trigger.attr('data-post-id') || $trigger.closest('.ar-card--media-lib').attr('data-post-id'), 10);
+          if (!id) {
+            return;
+          }
+          if (!modal.openedFrom) {
+            modal.openedFrom = document.activeElement === document.body ? this : document.activeElement;
+          }
+          modal.openImage(id);
+        } else if (action === 'open-album-preview') {
+          const parentId = parseInt($trigger.attr('data-parent-id') || $trigger.closest('.ar-media-modal__item').attr('data-parent-id'), 10);
+          const itemIndex = parseInt($trigger.attr('data-item-index') || $trigger.closest('.ar-media-modal__item').attr('data-item-index'), 10);
+          if (Number.isNaN(parentId) || Number.isNaN(itemIndex)) {
+            return;
+          }
+          modal.openAlbumItemPreview(parentId, itemIndex);
+        } else if (action === 'back-to-album') {
+          const parentId = parseInt($trigger.attr('data-parent-id'), 10);
+          if (!parentId) {
+            return;
+          }
+          modal.openAlbum(parentId, true);
+        }
+      });
+
+      $(document).on('click', '[data-action="close-modal"]', function () {
+        modal.close();
+      });
+
+      $(document).on('keydown.arModal', function (e) {
+        if (e.key === 'Escape') {
+          modal.close();
+        }
+      });
+
+      this.$el.on('keydown', function (e) {
+        if (e.key !== 'Tab') {
+          return;
+        }
+
+        const focusable = modal.$panel.find(
+          'button:not([disabled]), [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
+        ).filter(':visible');
+
+        if (!focusable.length) {
+          return;
+        }
+
+        const first = focusable.first()[0];
+        const last = focusable.last()[0];
+
+        if (e.shiftKey) {
+          if (document.activeElement === first) {
+            e.preventDefault();
+            last.focus();
+          }
+        } else if (document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      });
+
+      this.$body.on('click', '.ar-media-image-viewer__img', function () {
+        modal.toggleZoom($(this));
+      });
+    },
+
+    setMode: function (mode) {
+      this.currentMode = mode || '';
+      this.$el.removeClass('ar-media-modal--album ar-media-modal--image ar-media-modal--video');
+
+      if (this.currentMode) {
+        this.$el.addClass('ar-media-modal--' + this.currentMode);
+      }
+    },
+
+    resetBodyState: function () {
+      this.resetZoom();
+
+      this.$body.find('video').each(function () {
+        try {
+          this.pause();
+        } catch (err) {
+          // Ignore.
+        }
+      });
+
+      if (this.$body[0]) {
+        this.$body[0].scrollTop = 0;
+      }
+    },
+
+    setLoadingState: function (mode) {
+      this.setMode(mode || '');
+      this.resetBodyState();
+      this.$body.html(
+        '<div class="ar-media-modal__loading" aria-live="polite">' +
+          '<span class="ar-media-modal__spinner" aria-hidden="true"></span>' +
+          '<span>' + arMedia.loading + '</span>' +
+        '</div>'
+      );
+      this.$footer.html('');
+      this.$title.text('');
+      this.$desc.text('');
+    },
+
+    renderPayload: function (payload) {
+      this.resetBodyState();
+      this.setMode(payload.mode || '');
+      this.$title.text(payload.title || '');
+      this.$desc.text(payload.description || '');
+      this.$body.html(payload.body_html || '<p class="ar-media-modal__empty">' + arMedia.videoError + '</p>');
+      this.$footer.html(payload.footer_html || '');
+      this.$el.attr('aria-labelledby', 'ar-media-modal-title');
+
+      if (this.$body[0]) {
+        this.$body[0].scrollTop = 0;
+      }
+
+      prepareVideoPreviews(this.$body);
+      this.$close.trigger('focus');
+    },
+
+    ensureOpen: function () {
+      this.$el.attr('aria-hidden', 'false').addClass('is-open');
+      document.body.classList.add('ar-modal-open');
+
+      if (this.$panel.length) {
+        this.$panel[0].focus();
+      }
+    },
+
+    fetchAndRender: function (data, errorMessage, mode) {
+      this.setLoadingState(mode);
+      this.ensureOpen();
+
+      $.post(arMedia.ajaxUrl, data).done(function (res) {
+        if (!res || !res.success) {
+          modal.$body.html('<p class="ar-media-modal__empty">' + errorMessage + '</p>');
+          return;
+        }
+
+        modal.renderPayload(res.data || {});
+      }).fail(function () {
+        modal.$body.html('<p class="ar-media-modal__empty">' + errorMessage + '</p>');
+      });
+    },
+
+    openAlbum: function (postId) {
+      if (!postId) {
+        return;
+      }
+
+      this.currentId = postId;
+      this.currentAlbumId = postId;
+      this.fetchAndRender({
+        action: 'ar_media_album_items',
+        nonce: arMedia.albumNonce,
+        post_id: postId
+      }, arMedia.albumError, 'album');
+    },
+
+    openVideo: function (postId) {
+      if (!postId) {
+        return;
+      }
+
+      this.currentId = postId;
+      this.fetchAndRender({
+        action: 'ar_media_video_item',
+        nonce: arMedia.videoNonce,
+        post_id: postId
+      }, arMedia.videoError, 'video');
+    },
+
+    openImage: function (postId) {
+      if (!postId) {
+        return;
+      }
+
+      this.currentId = postId;
+      this.fetchAndRender({
+        action: 'ar_media_image_item',
+        nonce: arMedia.imageNonce,
+        post_id: postId
+      }, arMedia.imageError, 'image');
+    },
+
+    openAlbumItemPreview: function (postId, itemIndex) {
+      if (!postId || Number.isNaN(itemIndex)) {
+        return;
+      }
+
+      this.currentId = postId;
+      this.currentAlbumId = postId;
+      this.fetchAndRender({
+        action: 'ar_media_album_item_preview',
+        nonce: arMedia.albumItemNonce,
+        post_id: postId,
+        item_index: itemIndex
+      }, arMedia.albumItemError, 'image');
+    },
+
+    resetZoom: function () {
+      this.$body.find('.ar-media-image-viewer__stage').removeClass('is-zoomed');
+      this.$body.find('.ar-media-image-viewer__img').removeClass('is-zoomed');
+    },
+
+    toggleZoom: function ($img) {
+      const $stage = $img.closest('.ar-media-image-viewer__stage');
+      const isZoomed = $img.hasClass('is-zoomed');
+
+      this.resetZoom();
+
+      if (!isZoomed) {
+        $img.addClass('is-zoomed');
+        $stage.addClass('is-zoomed');
+      }
+    },
+
+    close: function () {
+      if (!this.$el.hasClass('is-open')) {
+        return;
+      }
+
+      this.resetBodyState();
+      this.$el.attr('aria-hidden', 'true').removeClass('is-open ar-media-modal--video ar-media-modal--album ar-media-modal--image');
+      document.body.classList.remove('ar-modal-open');
+      this.currentId = null;
+      this.currentMode = '';
+      this.currentAlbumId = null;
+      this.$body.empty();
+      this.$footer.empty();
+      this.$title.text('');
+      this.$desc.text('');
+
+      if (this.openedFrom && document.contains(this.openedFrom) && typeof this.openedFrom.focus === 'function') {
+        this.openedFrom.focus();
+      }
+
+      this.openedFrom = null;
+    }
+  };
+
+  $(function () {
+    state.per_page = parseInt($('.ar-media-library').first().attr('data-per-page'), 10) || state.per_page;
+    readURL();
+    syncFilterUI();
+    toggleResetBtn();
+    initFilters();
+    initLoadMore();
+    initCardInteractions();
+    modal.init();
+    prepareVideoPreviews($(document));
+
+    if (hasURLState()) {
+      fetchMedia(false);
+    }
+  });
+}(jQuery));

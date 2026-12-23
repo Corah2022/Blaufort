@@ -1,0 +1,235 @@
+/**
+ * Aradel Prosperity Cards — aradel-prosperity-cards.js
+ * Modal open / close / focus-trap / keyboard handling.
+ *
+ * Triggers:
+ *   .ar-pc__modal-trigger        — circle CTA span (role=button, data-pc-modal)
+ *   .ar-pc__card-modal-trigger   — full-card span overlay (data-pc-modal)
+ *
+ * Content source:
+ *   .ar-pc__modal-tpl[data-pc-modal="<slug>"]  — hidden template divs in DOM
+ *
+ * Pattern identical to aradel-esg-pillars.js — adapted selectors only.
+ *
+ * Location: /wp-content/mu-plugins/aradel-prosperity-cards/assets/aradel-prosperity-cards.js
+ */
+
+( function () {
+    'use strict';
+
+    var overlay     = null;
+    var panel       = null;
+    var closeBtn    = null;
+    var titleEl     = null;
+    var bodyEl      = null;
+    var lastTrigger = null;
+    var focusCache  = null;
+
+    var FOCUSABLE = [
+        'a[href]',
+        'button:not([disabled])',
+        'input:not([disabled])',
+        'select:not([disabled])',
+        'textarea:not([disabled])',
+        '[tabindex]:not([tabindex="-1"])',
+    ].join( ', ' );
+
+    // ── Init ────────────────────────────────────────────────────────────────
+    function init() {
+        overlay = document.querySelector( '.ar-pc__modal-overlay' );
+        if ( ! overlay ) return; // no modal cards on this page
+
+        panel    = overlay.querySelector( '.ar-pc__modal-panel' );
+        closeBtn = overlay.querySelector( '.ar-pc__modal-close' );
+        titleEl  = overlay.querySelector( '.ar-pc__modal-title' );
+        bodyEl   = overlay.querySelector( '.ar-pc__modal-body' );
+
+        // Bind circle CTA triggers (span.ar-pc__modal-trigger)
+        document.querySelectorAll( '.ar-pc__modal-trigger' ).forEach( function ( el ) {
+            el.addEventListener( 'click', function ( e ) {
+                e.preventDefault();
+                openModal( el );
+            } );
+            el.addEventListener( 'keydown', function ( e ) {
+                if ( e.key === 'Enter' || e.key === ' ' ) {
+                    e.preventDefault();
+                    openModal( el );
+                }
+            } );
+        } );
+
+        // Bind full-card span triggers (span.ar-pc__card-modal-trigger)
+        document.querySelectorAll( '.ar-pc__card-modal-trigger' ).forEach( function ( el ) {
+            el.addEventListener( 'click', function ( e ) {
+                e.preventDefault();
+                // Find the matching circle trigger to pass as lastTrigger
+                // so focus returns to the interactive element on close.
+                var slug        = el.getAttribute( 'data-pc-modal' );
+                var circleTrigger = document.querySelector(
+                    '.ar-pc__modal-trigger[data-pc-modal="' + slug + '"]'
+                );
+                openModal( circleTrigger || el );
+            } );
+        } );
+
+        // Close button
+        if ( closeBtn ) {
+            closeBtn.addEventListener( 'click', closeModal );
+        }
+
+        // Backdrop click
+        overlay.addEventListener( 'click', function ( e ) {
+            if (
+                e.target === overlay ||
+                e.target.classList.contains( 'ar-pc__modal-backdrop' )
+            ) {
+                closeModal();
+            }
+        } );
+
+        document.addEventListener( 'keydown', onKeydown );
+    }
+
+    // ── Open ────────────────────────────────────────────────────────────────
+    function openModal( triggerEl ) {
+        var slug = triggerEl.getAttribute( 'data-pc-modal' );
+        if ( ! slug ) return;
+
+        var tpl = document.querySelector(
+            '.ar-pc__modal-tpl[data-pc-modal="' + slug + '"]'
+        );
+        if ( ! tpl ) return;
+
+        var tplTitle = tpl.querySelector( '.ar-pc__modal-tpl-title' );
+        var tplBody  = tpl.querySelector( '.ar-pc__modal-tpl-body' );
+
+        if ( titleEl ) titleEl.textContent = tplTitle ? tplTitle.textContent : '';
+        if ( bodyEl  ) bodyEl.innerHTML    = tplBody  ? tplBody.innerHTML    : '';
+
+        overlay.removeAttribute( 'hidden' );
+        overlay.getBoundingClientRect(); // force reflow so transition plays
+        overlay.classList.add( 'is-open' );
+
+        document.body.classList.add( 'ar-pc-modal-open' );
+
+        lastTrigger = triggerEl;
+        focusCache  = null;
+
+        if ( panel ) panel.scrollTop = 0;
+
+        if ( closeBtn ) {
+            closeBtn.focus();
+        } else {
+            overlay.focus();
+        }
+    }
+
+    // ── Close ────────────────────────────────────────────────────────────────
+    function closeModal() {
+        overlay.classList.remove( 'is-open' );
+        overlay.addEventListener( 'transitionend', onCloseEnd, { once: true } );
+        document.body.classList.remove( 'ar-pc-modal-open' );
+
+        if ( lastTrigger ) {
+            lastTrigger.focus();
+            lastTrigger = null;
+        }
+    }
+
+    function onCloseEnd( e ) {
+        if ( e.propertyName !== 'opacity' ) return;
+        overlay.setAttribute( 'hidden', '' );
+    }
+
+    // ── Keyboard ─────────────────────────────────────────────────────────────
+    function onKeydown( e ) {
+        if ( ! overlay || ! overlay.classList.contains( 'is-open' ) ) return;
+
+        if ( e.key === 'Escape' ) {
+            e.preventDefault();
+            closeModal();
+            return;
+        }
+
+        if ( e.key === 'Tab' ) {
+            trapFocus( e );
+        }
+    }
+
+    // ── Focus trap ───────────────────────────────────────────────────────────
+    function trapFocus( e ) {
+        if ( ! panel ) return;
+
+        if ( ! focusCache ) {
+            focusCache = Array.from( panel.querySelectorAll( FOCUSABLE ) ).filter( function ( el ) {
+                return ! el.closest( '[hidden]' ) && el.offsetParent !== null;
+            } );
+        }
+
+        if ( focusCache.length === 0 ) { e.preventDefault(); return; }
+
+        var first = focusCache[ 0 ];
+        var last  = focusCache[ focusCache.length - 1 ];
+
+        if ( e.shiftKey ) {
+            if ( document.activeElement === first ) { e.preventDefault(); last.focus(); }
+        } else {
+            if ( document.activeElement === last  ) { e.preventDefault(); first.focus(); }
+        }
+    }
+
+    // ── Boot ─────────────────────────────────────────────────────────────────
+    if ( document.readyState === 'loading' ) {
+        document.addEventListener( 'DOMContentLoaded', init );
+    } else {
+        init();
+    }
+
+} )();
+
+// ── Entrance animation (separate from modal IIFE) ─────────────────────────
+( function () {
+    'use strict';
+
+    function initEntrance() {
+        var cards = document.querySelectorAll( '.ar-pc__card' );
+        if ( ! cards.length ) return;
+
+        // Respect reduced-motion preference
+        if ( window.matchMedia && window.matchMedia( '(prefers-reduced-motion: reduce)' ).matches ) {
+            cards.forEach( function ( card ) {
+                card.classList.add( 'is-visible' );
+            } );
+            return;
+        }
+
+        // Assign staggered delay per card within its row (max 3 per row)
+        cards.forEach( function ( card, i ) {
+            var posInRow = i % 3; // 0, 1, 2 — stagger within each row
+            card.style.setProperty( '--ar-pc-delay', ( posInRow * 120 ) + 'ms' );
+        } );
+
+        var observer = new IntersectionObserver( function ( entries ) {
+            entries.forEach( function ( entry ) {
+                if ( entry.isIntersecting ) {
+                    entry.target.classList.add( 'is-visible' );
+                    observer.unobserve( entry.target ); // animate once only
+                }
+            } );
+        }, {
+            threshold: 0.12,   // trigger when 12% of card is visible
+            rootMargin: '0px 0px -40px 0px' // slight offset from viewport bottom
+        } );
+
+        cards.forEach( function ( card ) {
+            observer.observe( card );
+        } );
+    }
+
+    if ( document.readyState === 'loading' ) {
+        document.addEventListener( 'DOMContentLoaded', initEntrance );
+    } else {
+        initEntrance();
+    }
+
+} )();

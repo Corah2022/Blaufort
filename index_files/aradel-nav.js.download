@@ -1,0 +1,1073 @@
+document.addEventListener("DOMContentLoaded", () => {
+  const nav = document.querySelector("[data-aradel-nav]");
+  if (!nav) return;
+
+  const overlay      = nav.querySelector("[data-nav-overlay]");
+  const menuSurface  = nav.querySelector("[data-nav-menu-surface]");
+  const mega         = nav.querySelector("[data-nav-mega]");
+  const headlineEl   = nav.querySelector("[data-nav-headline]");
+  const pillsWrap    = nav.querySelector("[data-nav-pills]");
+
+  const btnOpen      = nav.querySelector("[data-nav-toggle]");
+  const btnClose     = nav.querySelector("[data-nav-close]");
+
+  const mqMobile     = window.matchMedia("(max-width: 768px)");
+
+  // Search nodes
+  const searchPanel    = nav.querySelector("[data-nav-search-panel]");
+  const searchInput    = nav.querySelector("[data-nav-search-input]");
+  const searchCloseBtn = nav.querySelector("[data-nav-search-close]");
+  const searchBtns     = () => Array.from(nav.querySelectorAll("[data-nav-search-toggle]"));
+
+  // Results nodes (inside the panel — injected by aradel-nav.php)
+  const searchBody      = nav.querySelector("[data-nav-search-body]");
+  const searchResultsEl = nav.querySelector("[data-nav-search-results]");
+  const searchMetaEl    = nav.querySelector("[data-nav-search-meta]");
+  const searchMetaText  = nav.querySelector("[data-nav-search-meta-text]");
+  const searchMetaCount = nav.querySelector("[data-nav-search-meta-count]");
+  const loadMoreWrap    = nav.querySelector("[data-nav-search-load-more]");
+  const loadMoreCount   = nav.querySelector("[data-nav-search-load-more-count]");
+
+  // AJAX config — injected by wp_localize_script on the 'aradel-nav' handle
+  const cfg     = window.arSearch || {};
+  const ajaxUrl = cfg.ajaxUrl || (window.ajaxurl || "");
+  const nonce   = cfg.nonce   || "";
+  const perPage = parseInt(cfg.perPage, 10) || 10;
+
+  const isOpen = () => nav.classList.contains("is-open");
+
+  // In-flight exit timer for mega panel content transitions
+  let _megaExitTimer = null;
+
+  // Hover-close debounce timer for mega panel
+  let _hoverCloseTimer = null;
+
+  // Surface height animation RAF handle
+  let _surfaceRaf = null;
+
+  // Hover-close debounce timer for nested pills
+  let _nestedCloseTimer = null;
+  let nestedPanelId = 0;
+
+  // ── Search state ──────────────────────────────────────────────────────────
+  let searchOpenedFromClosed = false;
+
+  // Tracks the current active search so stale responses are discarded
+  let activeSearch = {
+    keyword:  "",
+    page:     1,
+    total:    0,
+    loaded:   0,
+    hasMore:  false,
+    fetching: false,
+    reqId:    0,  // bumped on each new keyword search to discard stale XHR
+  };
+
+  // ── Utilities ─────────────────────────────────────────────────────────────
+  const escapeHtml = (str) =>
+    String(str)
+      .replaceAll("&", "&amp;")
+      .replaceAll("<", "&lt;")
+      .replaceAll(">", "&gt;")
+      .replaceAll('"', "&quot;")
+      .replaceAll("'", "&#039;");
+
+  const slugify = (str) =>
+    (str || "")
+      .toLowerCase()
+      .trim()
+      .replace(/&/g, "and")
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "");
+
+  const getPanels = () => {
+    const jsonEl = nav.querySelector("[data-nav-panels]");
+    if (!jsonEl) return {};
+    try {
+      const raw = (jsonEl.textContent || "").trim();
+      if (!raw) return {};
+      return JSON.parse(raw) || {};
+    } catch {
+      return {};
+    }
+  };
+
+  // Highlight keyword occurrences in escaped HTML
+  const highlight = (str, keyword) => {
+    if (!keyword) return escapeHtml(str);
+    const safe = keyword.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    return escapeHtml(str).replace(
+      new RegExp(`(${escapeHtml(safe)})`, "gi"),
+      '<strong class="aradel-nav__searchHighlight">$1</strong>'
+    );
+  };
+
+  // ── Scroll lock (no jump) ─────────────────────────────────────────────────
+  let scrollY = 0;
+  let savedBodyStyles = null;
+  const lockScroll = () => {
+    if (savedBodyStyles) return;
+    savedBodyStyles = {};
+    ["position", "top", "left", "right", "width"].forEach((key) => {
+      savedBodyStyles[key] = document.body.style[key];
+    });
+    scrollY = window.scrollY || 0;
+    document.body.style.position = "fixed";
+    document.body.style.top      = `-${scrollY}px`;
+    document.body.style.left     = "0";
+    document.body.style.right    = "0";
+    document.body.style.width    = "100%";
+  };
+
+  const unlockScroll = () => {
+    if (!savedBodyStyles) return;
+    Object.entries(savedBodyStyles).forEach(([key, value]) => {
+      document.body.style[key] = value;
+    });
+    savedBodyStyles = null;
+    window.scrollTo(0, scrollY);
+  };
+
+  // ── Focus trap ────────────────────────────────────────────────────────────
+  let lastFocused = null;
+
+  const getFocusable = (root) => {
+    if (!root) return [];
+    return Array.from(
+      root.querySelectorAll(
+        'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])'
+      )
+    ).filter((el) => el.offsetParent !== null && !el.closest('[inert], [aria-hidden="true"]') && getComputedStyle(el).visibility !== "hidden");
+  };
+
+  const trapFocus = (e) => {
+    if (!isOpen()) return;
+    if (e.key !== "Tab") return;
+    const focusables = getFocusable(overlay);
+    if (!focusables.length) return;
+    const first = focusables[0];
+    const last  = focusables[focusables.length - 1];
+    if (!overlay.contains(document.activeElement)) {
+      e.preventDefault(); (e.shiftKey ? last : first).focus();
+    } else if (e.shiftKey && document.activeElement === first) {
+      e.preventDefault(); last.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault(); first.focus();
+    }
+  };
+
+  const focusFirstOverlayItem = () => {
+    const focusables = getFocusable(overlay);
+    (focusables[0] || btnClose || overlay)?.focus?.();
+  };
+
+  // Native focus scrolling uses the current animated geometry. A growing
+  // submenu can subsequently move that target out of view or clip it. Settle
+  // only the keyboard target's ancestors, then scroll the bounded menu itself.
+  let focusRaf = null;
+  const revealKeyboardFocus = () => {
+    const target = document.activeElement;
+    if (!isOpen() || nav.classList.contains("is-search-open") ||
+        !menuSurface?.contains(target) || !target.matches(":focus-visible")) return;
+
+    for (let el = target; el && el !== nav; el = el.parentElement) {
+      el.getAnimations().forEach((animation) => {
+        if ((animation.playState === "running" || animation.pending) &&
+            Number.isFinite(animation.effect.getComputedTiming().endTime)) {
+          animation.finish();
+        }
+      });
+    }
+
+    const scroller = mqMobile.matches ? overlay : menuSurface;
+    const rect = target.getBoundingClientRect();
+    const bounds = scroller.getBoundingClientRect();
+    const barBottom = nav.querySelector(".aradel-nav__overlayBar").getBoundingClientRect().bottom;
+    const top = Math.max(bounds.top, barBottom) + 6;
+    const bottom = Math.min(bounds.bottom, window.innerHeight) - 6;
+    const delta = rect.top < top ? rect.top - top : rect.bottom > bottom ? rect.bottom - bottom : 0;
+    if (delta) scroller.scrollBy({ top: delta, behavior: "instant" });
+  };
+  const queueFocusReveal = () => {
+    if (focusRaf !== null) return;
+    focusRaf = requestAnimationFrame(() => {
+      focusRaf = null;
+      revealKeyboardFocus();
+    });
+  };
+  overlay?.addEventListener("focusin", () => {
+    revealKeyboardFocus();
+    queueFocusReveal();
+  });
+  // Also cover deferred panel entry, surface resizing and interrupted transitions.
+  ["transitionrun", "transitionend", "transitioncancel"].forEach((type) => {
+    menuSurface?.addEventListener(type, queueFocusReveal);
+  });
+  window.addEventListener("resize", queueFocusReveal);
+
+  // ── Menu surface height animation ────────────────────────────────────────
+  // Smoothly transitions the menuSurface between its current height and the
+  // natural height of its contents. After the transition, the explicit height
+  // is cleared so the surface reverts to auto-sizing.
+  const animateSurfaceToContent = () => {
+    if (_surfaceRaf) { cancelAnimationFrame(_surfaceRaf); _surfaceRaf = null; }
+    if (!menuSurface) return;
+    if (mqMobile.matches || motionOff()) {
+      menuSurface.style.height = "";
+      return;
+    }
+
+    const prev = menuSurface.offsetHeight;
+
+    // Measure natural height without overflow constraint
+    menuSurface.style.height = "auto";
+    void menuSurface.offsetHeight; // force reflow
+    const next = menuSurface.scrollHeight;
+
+    if (Math.abs(prev - next) < 2) {
+      // No visible change; leave auto
+      return;
+    }
+
+    // Snap back to previous, then animate to new height
+    menuSurface.style.height = prev + "px";
+
+    if (_surfaceRaf) cancelAnimationFrame(_surfaceRaf);
+    _surfaceRaf = requestAnimationFrame(() => {
+      _surfaceRaf = requestAnimationFrame(() => {
+        menuSurface.style.height = next + "px";
+        _surfaceRaf = null;
+      });
+    });
+  };
+
+  // Release explicit height after the transition completes
+  menuSurface?.addEventListener("transitionend", (e) => {
+    if (e.target === menuSurface && e.propertyName === "height") {
+      menuSurface.style.height = "";
+    }
+  });
+
+  // ── Hover-close helpers ───────────────────────────────────────────────────
+  // Debounced close: fires when pointer leaves both the menu items and the
+  // mega panel. A 180 ms grace window prevents accidental closes when the
+  // pointer travels between the two zones.
+  const scheduleMegaClose = (delay = 180) => {
+    if (_hoverCloseTimer) clearTimeout(_hoverCloseTimer);
+    _hoverCloseTimer = setTimeout(() => {
+      _hoverCloseTimer = null;
+      if (isOpen() && !mqMobile.matches && !nav.classList.contains("is-search-open") && !menuSurface?.contains(document.activeElement)) {
+        resetMega();
+      }
+    }, delay);
+  };
+
+  const cancelMegaClose = () => {
+    if (_hoverCloseTimer) { clearTimeout(_hoverCloseTimer); _hoverCloseTimer = null; }
+  };
+
+  // ── Nested pill open / close ─────────────────────────────────────────────
+  const openNestedPill = (group) => {
+    // Close any other expanded group in the same pills container first
+    if (pillsWrap) {
+      pillsWrap.querySelectorAll("[data-pill-group].is-expanded").forEach((g) => {
+        if (g !== group) closeNestedPill(g); // eslint-disable-line no-use-before-define
+      });
+    }
+    const children = group.querySelector(".aradel-pill__children");
+    const btn      = group.querySelector("[data-pill-toggle]");
+    if (!children || !btn) return;
+    group.classList.add("is-expanded");
+    btn.setAttribute("aria-expanded", "true");
+    btn.setAttribute("aria-label", btn.getAttribute("aria-label").replace(/^Expand /, "Collapse "));
+    children.inert = false;
+    children.setAttribute("aria-hidden", "false");
+    // Measure natural height (scrollHeight works even when height is 0)
+    const naturalH = children.scrollHeight;
+    children.style.height  = naturalH + "px";
+    children.style.opacity = "1";
+    animateSurfaceToContent();
+  };
+
+  const closeNestedPill = (group) => {
+    const children = group.querySelector(".aradel-pill__children");
+    const btn      = group.querySelector("[data-pill-toggle]");
+    if (!children || !btn) return;
+    if (children.contains(document.activeElement)) btn.focus({ preventScroll: true });
+    group.classList.remove("is-expanded");
+    btn.setAttribute("aria-expanded", "false");
+    btn.setAttribute("aria-label", btn.getAttribute("aria-label").replace(/^Collapse /, "Expand "));
+    children.inert = true;
+    children.setAttribute("aria-hidden", "true");
+    children.style.height  = "0";
+    children.style.opacity = "0";
+    animateSurfaceToContent();
+  };
+
+  const attachNestedPillBehavior = () => {
+    if (!pillsWrap) return;
+    pillsWrap.querySelectorAll("[data-pill-group]").forEach((group) => {
+      const btn      = group.querySelector("[data-pill-toggle]");
+      const children = group.querySelector(".aradel-pill__children");
+      if (!btn || !children) return;
+      children.id = children.id || `aradel-nav-children-${++nestedPanelId}`;
+      btn.setAttribute("aria-controls", children.id);
+
+      // Chevron button — toggle expand/collapse (also handles touch)
+      btn.addEventListener("click", (e) => {
+        e.preventDefault();
+        const isExp = group.classList.contains("is-expanded");
+        isExp ? closeNestedPill(group) : openNestedPill(group);
+      });
+
+      // The chevron controls expansion; focusing it must not toggle it first.
+      group.addEventListener("focusin", () => {
+        if (_nestedCloseTimer) { clearTimeout(_nestedCloseTimer); _nestedCloseTimer = null; }
+      });
+      group.addEventListener("focusout", (e) => {
+        if (mqMobile.matches) return;
+        if (!group.contains(e.relatedTarget)) {
+          closeNestedPill(group);
+        }
+      });
+
+      // Hover (non-touch only)
+      if (!isTouch) {
+        group.addEventListener("mouseenter", () => {
+          if (mqMobile.matches) return;
+          if (_nestedCloseTimer) { clearTimeout(_nestedCloseTimer); _nestedCloseTimer = null; }
+          openNestedPill(group);
+        });
+        group.addEventListener("mouseleave", () => {
+          if (mqMobile.matches) return;
+          _nestedCloseTimer = setTimeout(() => {
+            _nestedCloseTimer = null;
+            if (!group.contains(document.activeElement)) closeNestedPill(group);
+          }, 250);
+        });
+      }
+    });
+  };
+
+  // ── Mega reset ───────────────────────────────────────────────────────────
+  const resetMega = () => {
+    if (_megaExitTimer) { clearTimeout(_megaExitTimer); _megaExitTimer = null; }
+    if (_nestedCloseTimer) { clearTimeout(_nestedCloseTimer); _nestedCloseTimer = null; }
+    cancelMegaClose();
+    nav.classList.remove("has-selection");
+    mega?.setAttribute("data-active-slug", "");
+    if (pillsWrap) pillsWrap.classList.remove("has-many-pills");
+    if (headlineEl) headlineEl.innerHTML = "";
+    if (pillsWrap)  pillsWrap.innerHTML  = "";
+    [mega?.querySelector(".aradel-nav__megaLeft"), mega?.querySelector(".aradel-nav__megaRight")]
+      .forEach((el) => el?.classList.remove("is-nav-exiting", "is-nav-entering", "is-nav-entered"));
+    nav.querySelectorAll(".aradel-nav__menu > li").forEach((li) => li.classList.remove("is-active"));
+    nav.querySelectorAll(".aradel-nav__menu a[data-nav-slug]").forEach((a) => a.setAttribute("aria-expanded", "false"));
+    // Animate surface back to compact (nav strip only)
+    if (!mqMobile.matches) animateSurfaceToContent();
+  };
+
+  // ── Search icon X state ───────────────────────────────────────────────────
+  const setSearchIconState = (on) => {
+    searchBtns().forEach((b) => b.classList.toggle("is-x", !!on));
+  };
+
+  // ── Reset results area ────────────────────────────────────────────────────
+  const resetResults = () => {
+    if (searchResultsEl) searchResultsEl.innerHTML = "";
+    if (searchMetaEl)    searchMetaEl.hidden = true;
+    if (loadMoreWrap)    loadMoreWrap.hidden  = true;
+    if (searchBody)      searchBody.scrollTop = 0;
+    activeSearch = {
+      keyword:  "",
+      page:     1,
+      total:    0,
+      loaded:   0,
+      hasMore:  false,
+      fetching: false,
+      reqId:    activeSearch.reqId + 1,
+    };
+  };
+
+  // ── Skeleton loader ───────────────────────────────────────────────────────
+  const showSkeleton = (count) => {
+    if (!searchResultsEl) return;
+    let html = "";
+    for (let i = 0; i < count; i++) {
+      if (i > 0) html += `<div class="aradel-nav__searchDivider" aria-hidden="true"></div>`;
+      html += `
+        <div class="aradel-nav__searchSkeleton" aria-hidden="true">
+          <div class="aradel-nav__searchSkeleton__inner">
+            <div>
+              <div class="aradel-nav__sk aradel-nav__sk--label"></div>
+              <div class="aradel-nav__sk aradel-nav__sk--date"></div>
+            </div>
+            <div>
+              <div class="aradel-nav__sk aradel-nav__sk--title"></div>
+              <div class="aradel-nav__sk aradel-nav__sk--line"></div>
+              <div class="aradel-nav__sk aradel-nav__sk--line2"></div>
+            </div>
+          </div>
+        </div>`;
+    }
+    searchResultsEl.innerHTML = html;
+  };
+
+  // ── Render one result row ─────────────────────────────────────────────────
+  const renderRow = (r, keyword) => {
+    const url      = r.link      || r.url      || "";
+    const imgSrc   = r.image_url || r.thumbnail || "";
+    const hasImg   = !!imgSrc;
+    const rowClass = hasImg
+      ? "aradel-nav__searchRow aradel-nav__searchRow--image"
+      : "aradel-nav__searchRow aradel-nav__searchRow--no-image";
+
+    const titleHL   = highlight(r.title   || "", keyword);
+    const excerptHL = highlight(r.excerpt || "", keyword);
+
+    const imgHtml = hasImg
+      ? `<div class="aradel-nav__searchRow__img">
+           <a class="aradel-nav__searchRow__imgLink" href="${escapeHtml(url)}" tabindex="-1" aria-hidden="true">
+             <img class="aradel-nav__searchRow__imgEl"
+                  src="${escapeHtml(imgSrc)}"
+                  alt="${escapeHtml(r.title || "")}"
+                  loading="lazy" decoding="async" />
+           </a>
+         </div>`
+      : "";
+
+    const dateHtml = r.date
+      ? `<span class="aradel-nav__searchRow__date">${escapeHtml(r.date)}</span>`
+      : "";
+
+    return `
+      <div class="${rowClass}">
+        <div class="aradel-nav__searchRow__inner">
+          <div class="aradel-nav__searchRow__meta">
+            <span class="aradel-nav__searchRow__label">${escapeHtml(r.label || r.type || "")}</span>
+            ${dateHtml}
+          </div>
+          <div class="aradel-nav__searchRow__content">
+            <h3 class="aradel-nav__searchRow__title">
+              <a class="aradel-nav__searchRow__titleLink" href="${escapeHtml(url)}">${titleHL}</a>
+            </h3>
+            ${excerptHL ? `<p class="aradel-nav__searchRow__excerpt">${excerptHL}</p>` : ""}
+          </div>
+          ${imgHtml}
+        </div>
+      </div>`;
+  };
+
+  // ── Append rows + dividers ────────────────────────────────────────────────
+  const appendRows = (rows, keyword, isFirst) => {
+    if (!searchResultsEl || !rows.length) return;
+    let html = "";
+    rows.forEach((r, idx) => {
+      if (!isFirst || idx > 0) {
+        html += `<div class="aradel-nav__searchDivider" role="separator" aria-hidden="true"></div>`;
+      }
+      html += renderRow(r, keyword);
+    });
+    searchResultsEl.insertAdjacentHTML("beforeend", html);
+  };
+
+  // ── Update meta bar ───────────────────────────────────────────────────────
+  const updateMeta = (keyword, loaded, total) => {
+    if (!searchMetaEl) return;
+    searchMetaEl.hidden = false;
+    if (searchMetaText) {
+      searchMetaText.innerHTML = `Showing results for <em>${escapeHtml(keyword)}</em>`;
+    }
+    if (searchMetaCount) {
+      searchMetaCount.textContent = `1\u2013${loaded} of ${total} result${total !== 1 ? "s" : ""}`;
+    }
+  };
+
+  // ── Update load-more strip ────────────────────────────────────────────────
+  const updateLoadMore = (total, loaded) => {
+    if (!loadMoreWrap) return;
+    const remaining = total - loaded;
+    if (remaining <= 0) { loadMoreWrap.hidden = true; return; }
+    loadMoreWrap.hidden = false;
+    if (loadMoreCount) {
+      loadMoreCount.textContent = `${remaining} more result${remaining !== 1 ? "s" : ""}`;
+    }
+  };
+
+  // ── AJAX fetch ────────────────────────────────────────────────────────────
+  const fetchResults = (keyword, page) => {
+    if (!ajaxUrl || activeSearch.fetching) return;
+
+    const thisReqId   = activeSearch.reqId;
+    const isNewSearch = page === 1;
+
+    activeSearch.fetching = true;
+    activeSearch.keyword  = keyword;
+    activeSearch.page     = page;
+
+    if (isNewSearch) {
+      showSkeleton(3);
+      if (searchMetaEl) searchMetaEl.hidden = true;
+      if (loadMoreWrap) loadMoreWrap.hidden  = true;
+    } else {
+      if (loadMoreWrap) loadMoreWrap.classList.add("is-loading");
+    }
+
+    const body = new URLSearchParams({
+      action:   "ar_search_load_more",
+      nonce:    nonce,
+      keyword:  keyword,
+      page:     page,
+      per_page: perPage,
+    });
+
+    fetch(ajaxUrl, {
+      method:  "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body:    body.toString(),
+    })
+      .then((r) => r.json())
+      .then((data) => {
+        if (activeSearch.reqId !== thisReqId) return;
+
+        if (isNewSearch) searchResultsEl.innerHTML = "";
+
+        if (!data.success) {
+          searchResultsEl.innerHTML = `<div class="aradel-nav__searchEmpty"><p>Something went wrong.</p><small>Please try again.</small></div>`;
+          return;
+        }
+
+        const payload = data.data;
+
+        if (Array.isArray(payload.results) && payload.results.length > 0) {
+          appendRows(payload.results, keyword, isNewSearch);
+        } else if (payload.html && payload.html.trim()) {
+          if (!isNewSearch) {
+            const d = document.createElement("div");
+            d.className = "aradel-nav__searchDivider";
+            d.setAttribute("role", "separator");
+            d.setAttribute("aria-hidden", "true");
+            searchResultsEl.appendChild(d);
+          }
+          searchResultsEl.insertAdjacentHTML("beforeend", payload.html);
+        } else if (isNewSearch) {
+          searchResultsEl.innerHTML = `<div class="aradel-nav__searchEmpty"><p>No results found for <em>${escapeHtml(keyword)}</em></p><small>Try a different keyword.</small></div>`;
+        }
+
+        activeSearch.loaded  += parseInt(payload.loaded, 10) || 0;
+        activeSearch.total    = parseInt(payload.total,  10) || activeSearch.total;
+        activeSearch.hasMore  = !!payload.has_more;
+        activeSearch.page     = page + 1;
+
+        if (activeSearch.total > 0) {
+          updateMeta(keyword, activeSearch.loaded, activeSearch.total);
+        }
+        updateLoadMore(activeSearch.total, activeSearch.loaded);
+      })
+      .catch(() => {
+        if (activeSearch.reqId !== thisReqId) return;
+        if (isNewSearch) {
+          searchResultsEl.innerHTML = `<div class="aradel-nav__searchEmpty"><p>Search unavailable.</p><small>Please try again later.</small></div>`;
+        }
+      })
+      .finally(() => {
+        if (activeSearch.reqId !== thisReqId) return;
+        activeSearch.fetching = false;
+        if (loadMoreWrap) loadMoreWrap.classList.remove("is-loading");
+      });
+  };
+
+  // ── Form submit intercept ─────────────────────────────────────────────────
+  const searchForm = nav.querySelector(".aradel-nav__searchForm");
+  if (searchForm) {
+    searchForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const kw = (searchInput?.value || "").trim();
+      if (!kw) return;
+      activeSearch.reqId++;
+      activeSearch.loaded   = 0;
+      activeSearch.total    = 0;
+      activeSearch.hasMore  = false;
+      activeSearch.fetching = false;
+      fetchResults(kw, 1);
+    });
+
+    searchInput?.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        searchForm.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+      }
+    });
+  }
+
+  // ── Load More button ──────────────────────────────────────────────────────
+  if (loadMoreWrap) {
+    const lmBtn = loadMoreWrap.querySelector(".ar-action");
+    if (lmBtn) {
+      lmBtn.addEventListener("click", (e) => {
+        e.preventDefault();
+        if (activeSearch.fetching || !activeSearch.hasMore) return;
+        fetchResults(activeSearch.keyword, activeSearch.page);
+      });
+    }
+  }
+
+  // ── Search open / close ───────────────────────────────────────────────────
+  const openSearch = () => {
+    if (!searchPanel) return;
+    nav.classList.add("is-search-open");
+    searchPanel.setAttribute("aria-hidden", "false");
+    setSearchIconState(true);
+    searchInput?.focus?.();
+    searchInput?.select?.();
+  };
+
+  const closeSearch = () => {
+    if (!searchPanel) return;
+    const wasOpen = nav.classList.contains("is-search-open");
+    nav.classList.remove("is-search-open");
+    searchPanel.setAttribute("aria-hidden", "true");
+    setSearchIconState(false);
+    resetResults();
+    if (searchInput) searchInput.value = "";
+    if (wasOpen && isOpen()) overlay?.querySelector("[data-nav-search-toggle]")?.focus();
+  };
+
+  // ── Open / Close overlay ──────────────────────────────────────────────────
+  const openNav = (e) => {
+    e?.preventDefault?.();
+    if (isOpen()) return;
+    lastFocused = document.activeElement;
+    nav.classList.add("is-open");
+    if (overlay) { overlay.inert = false; overlay.scrollTop = 0; }
+    if (menuSurface) menuSurface.scrollTop = 0;
+    overlay?.setAttribute("aria-hidden", "false");
+    btnOpen?.setAttribute("aria-expanded", "true");
+    lockScroll();
+    resetMega();
+    if (mqMobile.matches) ensureMobileUI();
+    focusFirstOverlayItem();
+  };
+
+  const closeNav = (e) => {
+    e?.preventDefault?.();
+    closeSearch();
+    nav.classList.remove("is-open");
+    if (overlay) overlay.inert = true;
+    overlay?.setAttribute("aria-hidden", "true");
+    btnOpen?.setAttribute("aria-expanded", "false");
+    searchOpenedFromClosed = false;
+    resetMega();
+    closeAllMobile();
+    unlockScroll();
+    lastFocused?.focus?.({ preventScroll: true });
+    lastFocused = null;
+  };
+
+  // ── Desktop mega render (animated + height-responsive) ───────────────────
+  // Timing tokens — match CSS :root vars
+  const NAV_EXIT_DUR  = 220; // ms — matches --nav-exit-dur (0.22s)
+  const NAV_ENTER_RAF = 20;  // ms — rAF gap before applying is-nav-entered
+  const MANY_PILLS_THRESHOLD = 5;
+
+  const leftWrap  = mega ? mega.querySelector(".aradel-nav__megaLeft")  : null;
+  const rightWrap = mega ? mega.querySelector(".aradel-nav__megaRight") : null;
+
+  const motionOff = () =>
+    document.body.classList.contains("ar-motion-off") ||
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  const renderPill = (p) => {
+    const label    = p.label.trim();
+    const url      = p.url.trim();
+    const target   = (p.target || "_self").trim();
+    const children = Array.isArray(p.children)
+      ? p.children.filter((c) => (c.label || "").trim() && (c.url || "").trim())
+      : [];
+
+    if (children.length) {
+      const childHtml = children
+        .map(
+          (c) =>
+            `<a class="aradel-pill__child-link" href="${escapeHtml(c.url.trim())}" target="${escapeHtml((c.target || "_self").trim())}">${escapeHtml(c.label.trim())}</a>`
+        )
+        .join("");
+      return (
+        `<div class="aradel-pillGroup" data-pill-group>` +
+        `<div class="aradel-pill aradel-pill--has-children" data-pill-expandable>` +
+        `<a class="aradel-pill__main" href="${escapeHtml(url)}" target="${escapeHtml(target)}">` +
+        `<span class="aradel-pill__label">${escapeHtml(label)}</span>` +
+        `</a>` +
+        `<button class="aradel-pill__chevron-btn" type="button" data-pill-toggle` +
+        ` aria-expanded="false" aria-label="Expand ${escapeHtml(label)}">` +
+        `<span class="aradel-pill__chevron" aria-hidden="true"></span>` +
+        `</button>` +
+        `</div>` +
+        `<div class="aradel-pill__children" aria-hidden="true" inert>` +
+        childHtml +
+        `</div>` +
+        `</div>`
+      );
+    }
+
+    return `<a class="aradel-pill" href="${escapeHtml(url)}" target="${escapeHtml(target)}"><span class="aradel-pill__label">${escapeHtml(label)}</span></a>`;
+  };
+
+  const applyContent = (slug, panels) => {
+    const rawHeadline = (panels[slug].headline || "").trim();
+    headlineEl.innerHTML = rawHeadline ? rawHeadline.replace(/\n/g, "<br>") : "";
+    const pills = Array.isArray(panels[slug].pills) ? panels[slug].pills : [];
+    const validPills = pills.filter((p) => (p.label || "").trim() && (p.url || "").trim());
+    pillsWrap.classList.toggle("has-many-pills", validPills.length > MANY_PILLS_THRESHOLD);
+    pillsWrap.innerHTML = validPills.map(renderPill).join("");
+    // Attach nested pill interactions before surface animation
+    attachNestedPillBehavior();
+    // Animate the surface to fit the new content height
+    animateSurfaceToContent();
+  };
+
+  const animateIn = () => {
+    [leftWrap, rightWrap].forEach((el) => {
+      if (!el) return;
+      el.classList.remove("is-nav-exiting", "is-nav-entered");
+      el.classList.add("is-nav-entering");
+    });
+    setTimeout(() => {
+      [leftWrap, rightWrap].forEach((el) => {
+        if (!el) return;
+        el.classList.remove("is-nav-entering");
+        el.classList.add("is-nav-entered");
+      });
+    }, NAV_ENTER_RAF);
+  };
+
+  const renderDesktop = (slug, focusPanel = false) => {
+    const panels = getPanels();
+
+    // Guard — items with no valid panel entry are plain links; never open a
+    // dropdown or apply active styling for them.
+    if (!panels[slug] || !Array.isArray(panels[slug].pills) || !panels[slug].pills.length) return;
+    if (!mega || !headlineEl || !pillsWrap) return;
+    cancelMegaClose();
+    if (!focusPanel && mega.getAttribute("data-active-slug") === slug && nav.classList.contains("has-selection")) return;
+    if (_megaExitTimer) { clearTimeout(_megaExitTimer); _megaExitTimer = null; }
+
+    nav.querySelectorAll(".aradel-nav__menu > li").forEach((li) => li.classList.remove("is-active"));
+    nav.querySelectorAll(".aradel-nav__menu a[data-nav-slug]").forEach((a) => a.setAttribute("aria-expanded", "false"));
+    const link = nav.querySelector(`.aradel-nav__menu a[data-nav-slug="${CSS.escape(slug)}"]`);
+    link?.closest("li")?.classList.add("is-active");
+    link?.setAttribute("aria-expanded", "true");
+
+    nav.classList.add("has-selection");
+    mega.setAttribute("data-active-slug", slug);
+
+    // Motion disabled — instant swap
+    if (focusPanel || motionOff()) {
+      applyContent(slug, panels);
+      [leftWrap, rightWrap].forEach((el) => {
+        if (!el) return;
+        el.classList.remove("is-nav-exiting", "is-nav-entering", "is-nav-entered");
+      });
+      if (focusPanel) getFocusable(pillsWrap)[0]?.focus();
+      return;
+    }
+
+    // First render — skip exit, go straight to enter
+    const alreadyVisible =
+      leftWrap?.classList.contains("is-nav-entered") ||
+      rightWrap?.classList.contains("is-nav-entered");
+
+    if (!alreadyVisible) {
+      applyContent(slug, panels);
+      animateIn();
+      return;
+    }
+
+    // Exit current content
+    [leftWrap, rightWrap].forEach((el) => {
+      if (!el) return;
+      el.classList.remove("is-nav-entered", "is-nav-entering");
+      el.classList.add("is-nav-exiting");
+    });
+
+    // After exit: swap content and enter
+    _megaExitTimer = setTimeout(() => {
+      _megaExitTimer = null;
+      applyContent(slug, panels);
+      animateIn();
+    }, NAV_EXIT_DUR);
+  };
+
+  // ── Mobile accordion ──────────────────────────────────────────────────────
+  // Injects a dedicated toggle button next to each top-level link.
+  // The link itself navigates; only the toggle opens/closes the sub-links.
+  const ensureMobileUI = () => {
+    if (!mqMobile.matches) return;
+    nav.querySelectorAll(".aradel-nav__menu > li").forEach((li) => {
+      const a = li.querySelector(":scope > a");
+      if (!a) return;
+      // Only add toggle if this slug has panel data
+      const slug   = (a.getAttribute("data-nav-slug") || "").trim() || slugify(a.textContent || "");
+      const panels = getPanels();
+      if (!panels[slug] || !Array.isArray(panels[slug].pills) || !panels[slug].pills.length) return;
+
+      if (!li.querySelector(":scope > .aradel-mob-toggle")) {
+        const t = document.createElement("button");
+        t.type = "button";
+        t.className = "aradel-mob-toggle";
+        t.setAttribute("aria-expanded", "false");
+        t.setAttribute("aria-label", "Toggle submenu for " + (a.textContent || "").trim());
+        t.textContent = "+";
+        li.appendChild(t);
+      }
+      if (!li.querySelector(":scope > .aradel-mob-sub")) {
+        const sub = document.createElement("div");
+        sub.className = "aradel-mob-sub";
+        li.appendChild(sub);
+      }
+    });
+  };
+
+  const closeAllMobile = () => {
+    nav.querySelectorAll(".aradel-nav__menu > li.is-mob-open").forEach((li) => {
+      li.classList.remove("is-mob-open");
+      const t = li.querySelector(":scope > .aradel-mob-toggle");
+      if (t) { t.textContent = "+"; t.setAttribute("aria-expanded", "false"); }
+    });
+  };
+
+  const populateMobile = (li) => {
+    const a   = li.querySelector(":scope > a");
+    const sub = li.querySelector(":scope > .aradel-mob-sub");
+    if (!a || !sub) return;
+    const slug   = (a.getAttribute("data-nav-slug") || "").trim() || slugify(a.textContent || "");
+    const panels = getPanels();
+    const pills  = Array.isArray(panels?.[slug]?.pills) ? panels[slug].pills : [];
+    sub.innerHTML = pills
+      .map((p) => {
+        const label    = escapeHtml((p.label || "").trim());
+        const url      = (p.url    || "").trim();
+        const target   = (p.target || "_self").trim();
+        if (!label || !url) return "";
+        const children = Array.isArray(p.children)
+          ? p.children.filter((c) => (c.label || "").trim() && (c.url || "").trim())
+          : [];
+        let html = `<a class="aradel-mob-link" href="${url}" target="${target}">${label}</a>`;
+        children.forEach((c) => {
+          const cl = escapeHtml((c.label || "").trim());
+          const cu = (c.url    || "").trim();
+          const ct = (c.target || "_self").trim();
+          if (!cl || !cu) return;
+          html += `<a class="aradel-mob-link aradel-mob-link--child" href="${cu}" target="${ct}">${cl}</a>`;
+        });
+        return html;
+      })
+      .join("");
+  };
+
+  const toggleMobileItem = (li) => {
+    if (!li) return;
+    const t   = li.querySelector(":scope > .aradel-mob-toggle");
+    const sub = li.querySelector(":scope > .aradel-mob-sub");
+    if (!t || !sub) return;
+    const willOpen = !li.classList.contains("is-mob-open");
+    closeAllMobile();
+    if (willOpen) populateMobile(li);
+    li.classList.toggle("is-mob-open", willOpen);
+    t.textContent = willOpen ? "−" : "+";
+    t.setAttribute("aria-expanded", willOpen ? "true" : "false");
+  };
+
+  // ── Menu surface hover: keep mega open while pointer is inside ────────────
+  menuSurface?.addEventListener("mouseenter", () => {
+    if (!isOpen() || mqMobile.matches) return;
+    cancelMegaClose();
+  });
+  menuSurface?.addEventListener("mouseleave", () => {
+    if (!isOpen() || mqMobile.matches || nav.classList.contains("is-search-open")) return;
+    scheduleMegaClose(200);
+  });
+
+  // ── Delegated clicks ──────────────────────────────────────────────────────
+  document.addEventListener(
+    "click",
+    (e) => {
+      const openBtn   = e.target.closest?.("[data-nav-toggle]");
+      const closeBtn  = e.target.closest?.("[data-nav-close]");
+      const searchBtn = e.target.closest?.("[data-nav-search-toggle]");
+
+      if (openBtn  && nav.contains(openBtn))  return openNav(e);
+      if (closeBtn && nav.contains(closeBtn)) return closeNav(e);
+
+      if (searchBtn) {
+        e.preventDefault();
+        const targetNav = searchBtn.closest?.("[data-aradel-nav]") || nav;
+        if (!targetNav || targetNav !== nav) return;
+
+        if (!isOpen()) {
+          openNav(e);
+          searchOpenedFromClosed = true;
+        }
+
+        if (nav.classList.contains("is-search-open")) {
+          searchOpenedFromClosed ? closeNav(e) : closeSearch();
+          return;
+        }
+
+        closeAllMobile();
+        resetMega();
+        openSearch();
+        return;
+      }
+    },
+    true
+  );
+
+  // Search close button inside the panel
+  searchCloseBtn?.addEventListener("click", (e) => {
+    e.preventDefault();
+    searchOpenedFromClosed ? closeNav(e) : closeSearch();
+  });
+
+  // ESC
+  document.addEventListener("keydown", (e) => {
+    if (!isOpen()) return;
+    if (e.key === "Escape") {
+      if (nav.classList.contains("is-search-open")) {
+        searchOpenedFromClosed ? closeNav(e) : closeSearch();
+        return;
+      }
+      closeNav(e);
+      return;
+    }
+    trapFocus(e);
+  });
+
+  // Click outside — close nav when clicking on the transparent overlay backdrop
+  overlay?.addEventListener("click", (e) => {
+    const inside = e.target.closest?.(
+      ".aradel-nav__overlayBar, .aradel-nav__menuSurface, .aradel-nav__searchPanel"
+    );
+    if (!inside) closeNav(e);
+  });
+
+  // ── Primary menu links ────────────────────────────────────────────────────
+  // Links remain REAL links — they navigate when clicked.
+  // On hover-capable devices, hovering opens the mega panel.
+  // On mobile, a separate toggle button (injected by ensureMobileUI) handles
+  // the sub-link accordion; the label link itself always navigates.
+  const isTouch = window.matchMedia("(hover: none)").matches;
+
+  // Read the panel map once so every link can cheaply check whether it has
+  // a valid panel without re-parsing the JSON on every iteration.
+  const allPanels = getPanels();
+
+  nav.querySelectorAll(".aradel-nav__menu a").forEach((a) => {
+    const slug = (a.getAttribute("data-nav-slug") || "").trim() || slugify(a.textContent || "");
+    if (!slug) return;
+
+    // Does this item have at least one valid pill in the panel payload?
+    // Items without panel content are plain links — no dropdown behaviour at all.
+    const hasPanel = !!(
+      allPanels[slug] &&
+      Array.isArray(allPanels[slug].pills) &&
+      allPanels[slug].pills.length > 0
+    );
+
+    if (hasPanel) {
+      // aria-expanded is only meaningful when there is a panel to expand.
+      a.setAttribute("aria-expanded", "false");
+
+      if (!isTouch) {
+        // Hover opens mega; cancelMegaClose prevents accidental close mid-travel
+        a.addEventListener("mouseenter", () => {
+          if (!isOpen() || mqMobile.matches || nav.classList.contains("is-search-open")) return;
+          cancelMegaClose();
+          renderDesktop(slug);
+        });
+      }
+      // Keyboard access also applies on touch-capable laptops/tablets.
+      a.addEventListener("focus", () => {
+        if (!isOpen() || mqMobile.matches || nav.classList.contains("is-search-open")) return;
+        // Pointer focus must leave first-tap opening to the click handler.
+        if (isTouch && !a.matches(":focus-visible")) return;
+        renderDesktop(slug);
+      });
+      a.addEventListener("keydown", (e) => {
+        if (e.key !== "ArrowDown" || !isOpen() || mqMobile.matches || nav.classList.contains("is-search-open")) return;
+        e.preventDefault();
+        renderDesktop(slug, true);
+      });
+    } else {
+      // Plain-link item — no panel to open.
+      // Reset any open mega panel immediately, then mark this item as active
+      // so its hover indicator (red line) renders the same as panel items.
+      if (!isTouch) {
+        a.addEventListener("mouseenter", () => {
+          if (!isOpen() || mqMobile.matches || nav.classList.contains("is-search-open")) return;
+          resetMega();
+          a.closest("li")?.classList.add("is-active");
+        });
+        a.addEventListener("focus", () => {
+          if (!isOpen() || mqMobile.matches || nav.classList.contains("is-search-open")) return;
+          resetMega();
+          a.closest("li")?.classList.add("is-active");
+        });
+      }
+    }
+
+    // Click handler — always attached (needed for search-close on any item).
+    //
+    // Desktop (hover-capable): link navigates immediately. Mega is opened
+    //   by hover/focus, not click, so the click is a pure navigation event.
+    //
+    // Tablet (touch, desktop-width): double-tap pattern applies only when
+    //   the item has a panel. Plain-link items always navigate on first tap.
+    //
+    // Mobile: handled separately by the accordion toggle button.
+    a.addEventListener("click", (e) => {
+      if (nav.classList.contains("is-search-open")) closeSearch();
+
+      if (hasPanel && isTouch && !mqMobile.matches && isOpen()) {
+        const activeSlug = (mega?.getAttribute("data-active-slug") || "").trim();
+        if (activeSlug !== slug) {
+          // First tap: show this panel, do not navigate yet
+          e.preventDefault();
+          cancelMegaClose();
+          renderDesktop(slug);
+          return;
+        }
+        // Second tap on the already-active item: fall through and navigate
+      }
+    });
+  });
+
+  // ── Mobile toggle buttons (delegated) ────────────────────────────────────
+  nav.addEventListener("click", (e) => {
+    if (!isOpen() || !mqMobile.matches) return;
+    const t = e.target.closest?.(".aradel-mob-toggle");
+    if (!t) return;
+    e.preventDefault();
+    if (nav.classList.contains("is-search-open")) closeSearch();
+    toggleMobileItem(t.closest("li"));
+  });
+
+  // ── Init ─────────────────────────────────────────────────────────────────
+  if (overlay) overlay.inert = true;
+  if (mqMobile.matches) ensureMobileUI();
+  mqMobile.addEventListener?.("change", () => {
+    closeAllMobile();
+    closeSearch();
+    resetMega();
+    searchOpenedFromClosed = false;
+    if (mqMobile.matches) ensureMobileUI();
+    // The browser may already have blurred a link hidden by the new layout.
+    if (isOpen()) focusFirstOverlayItem();
+  });
+  window.addEventListener("resize", () => {
+    if (menuSurface) menuSurface.style.height = "";
+    pillsWrap?.querySelectorAll(".is-expanded .aradel-pill__children").forEach((children) => {
+      children.style.height = "auto";
+    });
+  });
+});

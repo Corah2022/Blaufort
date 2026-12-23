@@ -1,0 +1,191 @@
+/**
+ * Aradel — Sustainability Supply Chain
+ * File: /wp-content/mu-plugins/aradel-supply-chain/assets/aradel-supply-chain.js
+ *
+ * Handles:
+ *  1. Staggered scroll-reveal for the two cards (IntersectionObserver)
+ *  2. Scoped modal: open / close / focus trap / keyboard / body-scroll-lock
+ *
+ * Modal architecture mirrors ESG Pillars modal (aradel-esg-pillars.js).
+ * Vanilla JS — no dependencies.
+ * v1.0
+ */
+
+( function () {
+    'use strict';
+
+    var prefersReduced = window.matchMedia && window.matchMedia( '(prefers-reduced-motion: reduce)' ).matches;
+
+    // ── 1. Scroll reveal ──────────────────────────────────────────────────────
+
+    function initReveal() {
+        var cards = document.querySelectorAll( '.ar-sc__card' );
+        if ( ! cards.length ) return;
+
+        var observer = new IntersectionObserver( function ( entries ) {
+            entries.forEach( function ( entry ) {
+                if ( ! entry.isIntersecting ) return;
+                entry.target.classList.add( 'is-visible' );
+                observer.unobserve( entry.target );
+            } );
+        }, { threshold: 0.15 } );
+
+        cards.forEach( function ( card ) {
+            observer.observe( card );
+        } );
+    }
+
+    // ── 2. Modal ──────────────────────────────────────────────────────────────
+
+    var activeModal   = null;
+    var lastTrigger   = null;
+    var focusableCache = null;
+
+    var FOCUSABLE_SELECTORS = [
+        'a[href]',
+        'button:not([disabled])',
+        'input:not([disabled])',
+        'select:not([disabled])',
+        'textarea:not([disabled])',
+        '[tabindex]:not([tabindex="-1"])',
+    ].join( ', ' );
+
+    function openModal( trigger ) {
+        var modalId = trigger.getAttribute( 'data-modal' );
+        if ( ! modalId ) return;
+
+        var modal = document.getElementById( modalId );
+        if ( ! modal ) return;
+
+        lastTrigger    = trigger;
+        activeModal    = modal;
+        focusableCache = null;
+
+        // Remove hidden, force reflow, add is-open
+        modal.removeAttribute( 'hidden' );
+        modal.getBoundingClientRect();
+        modal.classList.add( 'is-open' );
+
+        // Lock body scroll
+        document.body.classList.add( 'ar-sc-modal-open' );
+
+        // Focus close button
+        var closeBtn = modal.querySelector( '.ar-sc-modal__close' );
+        if ( closeBtn ) {
+            closeBtn.focus();
+        } else {
+            modal.focus();
+        }
+    }
+
+    function closeModal() {
+        if ( ! activeModal ) return;
+
+        activeModal.classList.remove( 'is-open' );
+
+        // Wait for CSS opacity transition before hiding
+        activeModal.addEventListener( 'transitionend', onTransitionEnd, { once: true } );
+
+        document.body.classList.remove( 'ar-sc-modal-open' );
+
+        if ( lastTrigger ) {
+            lastTrigger.focus();
+            lastTrigger = null;
+        }
+
+        focusableCache = null;
+    }
+
+    function onTransitionEnd( e ) {
+        if ( e.propertyName !== 'opacity' ) return;
+        if ( activeModal ) {
+            activeModal.setAttribute( 'hidden', '' );
+        }
+        activeModal = null;
+    }
+
+    function trapFocus( e ) {
+        if ( ! activeModal ) return;
+
+        var panel = activeModal.querySelector( '.ar-sc-modal__panel' );
+        if ( ! panel ) return;
+
+        if ( ! focusableCache ) {
+            focusableCache = Array.from( panel.querySelectorAll( FOCUSABLE_SELECTORS ) ).filter( function ( el ) {
+                return ! el.closest( '[hidden]' ) && el.offsetParent !== null;
+            } );
+        }
+
+        if ( ! focusableCache.length ) {
+            e.preventDefault();
+            return;
+        }
+
+        var first = focusableCache[ 0 ];
+        var last  = focusableCache[ focusableCache.length - 1 ];
+
+        if ( e.shiftKey ) {
+            if ( document.activeElement === first ) {
+                e.preventDefault();
+                last.focus();
+            }
+        } else {
+            if ( document.activeElement === last ) {
+                e.preventDefault();
+                first.focus();
+            }
+        }
+    }
+
+    function initModal() {
+        // Open via trigger button
+        document.addEventListener( 'click', function ( e ) {
+            var trigger = e.target.closest( '.ar-sc__modal-trigger' );
+            if ( trigger ) {
+                openModal( trigger );
+                return;
+            }
+
+            // Close via close button or backdrop
+            if ( ! activeModal ) return;
+
+            if (
+                e.target.closest( '.ar-sc-modal__close' ) ||
+                e.target.classList.contains( 'ar-sc-modal__backdrop' )
+            ) {
+                closeModal();
+            }
+        } );
+
+        // Keyboard handling
+        document.addEventListener( 'keydown', function ( e ) {
+            if ( ! activeModal ) return;
+
+            if ( e.key === 'Escape' ) {
+                e.preventDefault();
+                closeModal();
+                return;
+            }
+
+            if ( e.key === 'Tab' ) {
+                trapFocus( e );
+            }
+        } );
+    }
+
+    // ── Init ──────────────────────────────────────────────────────────────────
+
+    function init() {
+        if ( ! prefersReduced ) {
+            initReveal();
+        }
+        initModal();
+    }
+
+    if ( document.readyState === 'loading' ) {
+        document.addEventListener( 'DOMContentLoaded', init );
+    } else {
+        init();
+    }
+
+} )();
